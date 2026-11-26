@@ -1,0 +1,1 @@
+"""SQLAlchemy job model placeholder."""

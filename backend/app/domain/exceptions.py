@@ -1,0 +1,23 @@
+"""Domain-level exceptions.
+
+These are business-logic errors raised by services and domain code.  The
+centralised error handler in ``app.core.errors`` maps them to HTTP responses.
+"""
+
+from __future__ import annotations
+
+
+class DomainException(Exception):
+    """Base class for all domain exceptions."""
+
+
+class NotFoundError(DomainException):
+    """Raised when a requested entity does not exist."""
+
+
+class ConflictError(DomainException):
+    """Raised when an operation conflicts with existing state."""
+
+
+class ValidationError(DomainException):
+    """Raised when a domain-level validation rule is violated."""

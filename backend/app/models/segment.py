@@ -1,0 +1,1 @@
+"""SQLAlchemy segment model placeholder."""

@@ -1,0 +1,85 @@
+"""Application configuration and environment loading.
+
+Loads settings from environment variables and an optional .env file at the
+project root.  Values are validated and exposed through a single ``Settings``
+instance obtained via ``get_settings()``.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+# Resolve the .env file relative to the repository root (two levels up from
+# this file: backend/app/core/config.py -> repo root).
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_ENV_FILE = _REPO_ROOT / ".env"
+
+
+class Settings(BaseSettings):
+    """Centralised application settings.
+
+    All values can be overridden through environment variables or entries in
+    the ``.env`` file located at the repository root.
+    """
+
+    model_config = SettingsConfigDict(
+        env_file=str(_ENV_FILE),
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore",
+    )
+
+    # ── Application ──────────────────────────────────────────────────────
+    app_name: str = "Lecture2Notes AI"
+    app_env: Literal["development", "production", "testing"] = "development"
+    debug: bool = False
+
+    # ── API server ───────────────────────────────────────────────────────
+    api_host: str = "127.0.0.1"
+    api_port: int = 8000
+
+    # ── Database ─────────────────────────────────────────────────────────
+    database_url: str = "sqlite:///./lecture2notes.db"
+
+    # ── Workspace ────────────────────────────────────────────────────────
+    workspace_root: str = "./Lecture2Notes_Output"
+
+    # ── External providers ───────────────────────────────────────────────
+    anthropic_api_key: str = ""
+    claude_model_alias: str = ""
+
+    # ── CORS ─────────────────────────────────────────────────────────────
+    cors_allowed_origin: str = "http://localhost:5173"
+
+    # ── Logging ──────────────────────────────────────────────────────────
+    log_level: str = "INFO"
+    log_format: Literal["json", "text"] = "text"
+
+    # ── Derived helpers ──────────────────────────────────────────────────
+    @property
+    def is_development(self) -> bool:
+        return self.app_env == "development"
+
+    @property
+    def is_testing(self) -> bool:
+        return self.app_env == "testing"
+
+    @property
+    def has_api_key(self) -> bool:
+        """Return *True* when an Anthropic API key is configured (non-empty)."""
+        return bool(self.anthropic_api_key)
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return a cached ``Settings`` singleton.
+
+    The first call reads environment / .env; subsequent calls return the
+    same instance.
+    """
+    return Settings()

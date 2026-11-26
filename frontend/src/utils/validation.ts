@@ -1,0 +1,1 @@
+// Frontend validation utilities placeholder.

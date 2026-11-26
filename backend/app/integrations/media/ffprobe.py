@@ -1,0 +1,1 @@
+"""FFprobe metadata adapter placeholder."""
