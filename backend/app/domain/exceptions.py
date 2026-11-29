@@ -21,3 +21,7 @@ class ConflictError(DomainException):
 
 class ValidationError(DomainException):
     """Raised when a domain-level validation rule is violated."""
+
+
+class PayloadTooLargeError(DomainException):
+    """Raised when an uploaded payload exceeds the configured size limit."""

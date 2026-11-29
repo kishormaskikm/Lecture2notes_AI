@@ -24,6 +24,19 @@ pytest
 The API listens on **http://127.0.0.1:8000** by default.  
 Interactive API docs: http://127.0.0.1:8000/docs (development mode only).
 
+### Video upload
+
+Send one `multipart/form-data` file field named `file` to `POST /api/v1/jobs`. Supported containers are MP4, M4V, MOV, 3GP/3G2, MKV, WebM, AVI, WMV/ASF, FLV, MPEG, and MPEG transport stream (`.ts`, `.mts`, `.m2ts`). The backend streams the upload to local storage, checks the extension and container signature, and atomically stages it in a generated video-ID directory.
+
+Set `UPLOAD_DIRECTORY` and `MAX_UPLOAD_SIZE_BYTES` in the repository `.env` to configure local storage and the byte limit. The default limit is 2 GiB. Successful responses include `video_id`, sanitized original `filename`, `file_size`, and `status`.
+
+Example using curl:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/jobs \
+    -F "file=@lecture.mp4"
+```
+
 ## Frontend
 
 ```bash
