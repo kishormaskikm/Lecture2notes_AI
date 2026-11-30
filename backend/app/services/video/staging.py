@@ -122,6 +122,9 @@ class VideoUploadService:
                         "The file contents do not match a supported video container."
                     )
 
+            # Video compression is temporarily disabled. Staging keeps the
+            # validated original upload and does not create a compressed copy.
+            destination = video_directory / f"{video_id}{extension}"
             temp_path.replace(destination)
         except Exception:
             if directory_created and video_directory.exists():

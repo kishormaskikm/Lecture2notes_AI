@@ -52,6 +52,17 @@ class Settings(BaseSettings):
     upload_directory: str = "./Lecture2Notes_Output/uploads"
     max_upload_size_bytes: int = Field(default=2 * 1024 * 1024 * 1024, gt=0)
 
+    # ── Video compression ──────────────────────────────────────────────
+    # Compression is temporarily disabled until it is re-enabled explicitly.
+    video_compression_enabled: bool = False
+    video_compression_crf: int = Field(default=23, ge=0, le=51)
+    video_compression_fallback_crf: int | None = Field(default=28, ge=0, le=51)
+    video_compression_preset: str = "slow"
+    video_compression_audio_bitrate: str = "128k"
+    video_compression_keep_original_if_larger: bool = True
+    ffmpeg_executable: str = "ffmpeg"
+    ffprobe_executable: str = "ffprobe"
+
     # ── External providers ───────────────────────────────────────────────
     anthropic_api_key: str = ""
     claude_model_alias: str = ""

@@ -42,6 +42,25 @@ async def test_upload_saves_video_and_returns_metadata(upload_client: AsyncClien
 
 
 @pytest.mark.asyncio
+async def test_upload_does_not_create_compressed_copy_when_disabled(
+    upload_client: AsyncClient,
+    tmp_path: Path,
+) -> None:
+    response = await upload_client.post(
+        "/api/v1/jobs",
+        files={"file": ("intro.mp4", VALID_MP4, "video/mp4")},
+    )
+
+    assert response.status_code == 201
+    video_id = response.json()["video_id"]
+    video_directory = tmp_path / "uploads" / video_id
+    stored = video_directory / f"{video_id}.mp4"
+    assert stored.read_bytes() == VALID_MP4
+    assert not (video_directory / "compressed.mp4").exists()
+    assert not (video_directory / "upload.part").exists()
+
+
+@pytest.mark.asyncio
 async def test_upload_rejects_unsupported_extension(upload_client: AsyncClient) -> None:
     response = await upload_client.post(
         "/api/v1/jobs",

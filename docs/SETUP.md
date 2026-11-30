@@ -28,7 +28,11 @@ Interactive API docs: http://127.0.0.1:8000/docs (development mode only).
 
 Send one `multipart/form-data` file field named `file` to `POST /api/v1/jobs`. Supported containers are MP4, M4V, MOV, 3GP/3G2, MKV, WebM, AVI, WMV/ASF, FLV, MPEG, and MPEG transport stream (`.ts`, `.mts`, `.m2ts`). The backend streams the upload to local storage, checks the extension and container signature, and atomically stages it in a generated video-ID directory.
 
-Set `UPLOAD_DIRECTORY` and `MAX_UPLOAD_SIZE_BYTES` in the repository `.env` to configure local storage and the byte limit. The default limit is 2 GiB. Successful responses include `video_id`, sanitized original `filename`, `file_size`, and `status`.
+Set `UPLOAD_DIRECTORY` and `MAX_UPLOAD_SIZE_BYTES` in the repository `.env` to configure local storage and the byte limit. The default limit is 2 GiB.
+
+Compression is currently disabled by default. Configure `VIDEO_COMPRESSION_ENABLED`, `VIDEO_COMPRESSION_CRF`, `VIDEO_COMPRESSION_FALLBACK_CRF`, `VIDEO_COMPRESSION_PRESET`, `VIDEO_COMPRESSION_AUDIO_BITRATE`, and `VIDEO_COMPRESSION_KEEP_ORIGINAL_IF_LARGER`. The defaults are CRF 23 with an optional CRF 28 fallback pass, preset `slow`, AAC 128 kbps, and retaining the original unless the validated fallback is smaller. Set `VIDEO_COMPRESSION_FALLBACK_CRF=` to disable fallback re-encoding. `FFMPEG_EXECUTABLE` and `FFPROBE_EXECUTABLE` may be executable names or absolute paths.
+
+Successful responses include `video_id`, sanitized original `filename`, `file_size`, and `status`. `file_size` remains the size of the original accepted upload field, while the stored final file may be smaller after compression.
 
 Example using curl:
 
@@ -36,6 +40,15 @@ Example using curl:
 curl -X POST http://127.0.0.1:8000/api/v1/jobs \
     -F "file=@lecture.mp4"
 ```
+
+Compression uses `ffmpeg` and `ffprobe`. Install both and ensure they are on `PATH`, or set absolute executable paths through `FFMPEG_EXECUTABLE` and `FFPROBE_EXECUTABLE`. Verify them manually:
+
+```powershell
+ffmpeg -version
+ffprobe -version
+```
+
+After an upload, the final file is stored in `Lecture2Notes_Output/uploads/<video-id>/`. A successful compression uses `<video-id>.mp4`; a safe fallback retains the staged source with its original supported extension. Compare source and stored file sizes to confirm storage savings.
 
 ## Frontend
 

@@ -16,6 +16,7 @@ def test_default_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.api_host == "127.0.0.1"
     assert settings.api_port == 8000
     assert settings.has_api_key is False
+    assert settings.video_compression_enabled is False
 
 
 def test_settings_override_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -29,6 +30,27 @@ def test_settings_override_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = get_settings()
     assert settings.api_port == 9000
     assert settings.cors_allowed_origin == "http://localhost:3000"
+
+
+def test_compression_settings_override_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Compression settings should come from environment variables."""
+    monkeypatch.setenv("VIDEO_COMPRESSION_ENABLED", "false")
+    monkeypatch.setenv("VIDEO_COMPRESSION_CRF", "23")
+    monkeypatch.setenv("VIDEO_COMPRESSION_FALLBACK_CRF", "30")
+    monkeypatch.setenv("VIDEO_COMPRESSION_PRESET", "medium")
+    monkeypatch.setenv("VIDEO_COMPRESSION_AUDIO_BITRATE", "96k")
+    monkeypatch.setenv("VIDEO_COMPRESSION_KEEP_ORIGINAL_IF_LARGER", "false")
+
+    from app.core.config import get_settings
+    get_settings.cache_clear()
+
+    settings = get_settings()
+    assert settings.video_compression_enabled is False
+    assert settings.video_compression_crf == 23
+    assert settings.video_compression_fallback_crf == 30
+    assert settings.video_compression_preset == "medium"
+    assert settings.video_compression_audio_bitrate == "96k"
+    assert settings.video_compression_keep_original_if_larger is False
 
 
 def test_has_api_key_true(monkeypatch: pytest.MonkeyPatch) -> None:

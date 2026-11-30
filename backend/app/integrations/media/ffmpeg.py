@@ -1,1 +1,101 @@
-"""FFmpeg subprocess adapter placeholder."""
+"""FFmpeg subprocess adapter."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+
+class FFmpegAdapter:
+    """Run FFmpeg file-to-file transcoding without buffering media in memory."""
+
+    def __init__(self, executable: str = "ffmpeg") -> None:
+        self._executable = self._resolve_executable(executable)
+
+    @staticmethod
+    def _resolve_executable(executable: str) -> str:
+        if Path(executable).is_file():
+            return str(Path(executable).resolve())
+
+        resolved = shutil.which(executable)
+        if resolved:
+            return resolved
+
+        if not executable.lower().endswith((".exe", ".cmd", ".bat")):
+            resolved = shutil.which(f"{executable}.exe")
+            if resolved:
+                return resolved
+
+        package_root = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WinGet" / "Packages"
+        if package_root.exists():
+            candidates = package_root.glob("Gyan.FFmpeg*/**/bin/ffmpeg.exe")
+            for candidate in sorted(candidates, reverse=True):
+                if candidate.is_file():
+                    return str(candidate)
+
+        return executable
+
+    async def compress(
+        self,
+        source: Path,
+        destination: Path,
+        crf: int,
+        preset: str,
+        audio_bitrate: str,
+    ) -> None:
+        def run_ffmpeg() -> None:
+            try:
+                process = subprocess.run(
+                    [
+                        self._executable,
+                        "-y",
+                        "-v",
+                        "error",
+                        "-i",
+                        str(source),
+                        "-map",
+                        "0:v:0",
+                        "-map",
+                        "0:a:0?",
+                        "-map_metadata",
+                        "0",
+                        "-c:v",
+                        "libx264",
+                        "-crf",
+                        str(crf),
+                        "-preset",
+                        preset,
+                        "-pix_fmt",
+                        "yuv420p",
+                        "-fps_mode",
+                        "passthrough",
+                        "-c:a",
+                        "aac",
+                        "-b:a",
+                        audio_bitrate,
+                        "-movflags",
+                        "+faststart",
+                        "-f",
+                        "mp4",
+                        str(destination),
+                    ],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    check=False,
+                )
+            except FileNotFoundError as exc:
+                raise RuntimeError(
+                    f"FFmpeg executable not found: '{self._executable}'. "
+                    "Install FFmpeg/FFprobe and restart the backend server."
+                ) from exc
+
+            if process.returncode != 0:
+                message = process.stderr.decode("utf-8", errors="replace").strip()
+                raise RuntimeError(
+                    f"FFmpeg compression failed: {message or 'unknown error'}"
+                )
+
+        await asyncio.to_thread(run_ffmpeg)
