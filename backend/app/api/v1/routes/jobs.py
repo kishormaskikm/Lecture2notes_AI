@@ -13,9 +13,13 @@ from app.domain.exceptions import NotFoundError
 from app.schemas.job import VideoUploadResponse
 from app.schemas.video_metadata import VideoMetadata
 from app.schemas.audio import AudioExtractionMetadata
+from app.schemas.transcription import TranscriptMetadata
+from app.schemas.frames import FrameExtractionStatus, FrameIndex
 from app.services.video.metadata import VideoMetadataService
 from app.services.video.audio import VideoAudioService
 from app.services.video.staging import VideoUploadService
+from app.services.video.transcription import TranscriptionService
+from app.services.video.frames import FrameExtractionService
 
 logger = logging.getLogger(__name__)
 
@@ -120,6 +124,113 @@ async def get_audio_extraction(video_id: str) -> AudioExtractionMetadata:
             "Extract it first with POST /api/v1/jobs/{video_id}/audio/extract."
         )
     return result
+
+
+# ── Transcription ──────────────────────────────────────────────────────────
+
+@router.post(
+    "/{video_id}/transcribe",
+    response_model=TranscriptMetadata,
+    status_code=201,
+    summary="Transcribe extracted WAV audio locally",
+)
+async def transcribe_audio(video_id: str) -> TranscriptMetadata:
+    """Run faster-whisper on the Phase 4 extracted audio."""
+    if not _VIDEO_ID_RE.match(video_id):
+        raise NotFoundError(f"Video '{video_id}' not found.")
+    return await TranscriptionService(get_settings()).transcribe(video_id)
+
+
+@router.get(
+    "/{video_id}/transcription",
+    response_model=TranscriptMetadata,
+    summary="Retrieve transcription status and metadata",
+)
+async def get_transcription_status(video_id: str) -> TranscriptMetadata:
+    """Load persisted transcription status for a video."""
+    if not _VIDEO_ID_RE.match(video_id):
+        raise NotFoundError(f"Video '{video_id}' not found.")
+
+    status = TranscriptionService(get_settings()).load_status(video_id)
+    if status is None:
+        raise NotFoundError(
+            f"Transcription not found for video '{video_id}'. "
+            "Start it with POST /api/v1/jobs/{video_id}/transcribe."
+        )
+    return status
+
+
+@router.get(
+    "/{video_id}/transcript",
+    summary="Retrieve timestamped transcript JSON",
+)
+async def get_transcript_json(video_id: str) -> dict:
+    """Load the persisted structured transcript JSON."""
+    if not _VIDEO_ID_RE.match(video_id):
+        raise NotFoundError(f"Video '{video_id}' not found.")
+
+    transcript = TranscriptionService(get_settings()).load_transcript(video_id)
+    if transcript is None:
+        raise NotFoundError(f"Transcript JSON not found for video '{video_id}'.")
+    return transcript
+
+
+# ── Frame extraction ──────────────────────────────────────────────────────
+
+@router.post(
+    "/{video_id}/frames/extract",
+    response_model=FrameExtractionStatus,
+    status_code=201,
+    summary="Extract periodic frames from the original video",
+)
+async def extract_frames(
+    video_id: str,
+    retry: bool = False,
+    interval_seconds: float | None = None,
+) -> FrameExtractionStatus:
+    """Trigger periodic FFmpeg frame extraction for one uploaded video."""
+    if not _VIDEO_ID_RE.match(video_id):
+        raise NotFoundError(f"Video '{video_id}' not found.")
+    return await FrameExtractionService(get_settings()).extract(
+        video_id,
+        interval_seconds=interval_seconds,
+        retry=retry,
+    )
+
+
+@router.get(
+    "/{video_id}/frames",
+    response_model=FrameExtractionStatus,
+    summary="Retrieve frame extraction status",
+)
+async def get_frame_extraction_status(video_id: str) -> FrameExtractionStatus:
+    """Load persisted periodic frame extraction status."""
+    if not _VIDEO_ID_RE.match(video_id):
+        raise NotFoundError(f"Video '{video_id}' not found.")
+
+    status = FrameExtractionService(get_settings()).load_status(video_id)
+    if status is None:
+        raise NotFoundError(
+            f"Frame extraction not found for video '{video_id}'. "
+            "Start it with POST /api/v1/jobs/{video_id}/frames/extract."
+        )
+    return status
+
+
+@router.get(
+    "/{video_id}/frames/index",
+    response_model=FrameIndex,
+    summary="Retrieve extracted frame metadata",
+)
+async def get_frame_index(video_id: str) -> FrameIndex:
+    """Load structured metadata for extracted frames."""
+    if not _VIDEO_ID_RE.match(video_id):
+        raise NotFoundError(f"Video '{video_id}' not found.")
+
+    index = FrameExtractionService(get_settings()).load_index(video_id)
+    if index is None:
+        raise NotFoundError(f"Frame metadata not found for video '{video_id}'.")
+    return index
 
 
 # Future: GET /{job_id}, GET /{job_id}/events, POST /{job_id}/actions

@@ -19,6 +19,8 @@ from app.domain.exceptions import (
     NotFoundError,
     ConflictError,
     PayloadTooLargeError,
+    TranscriptionError,
+    FrameExtractionError,
     ValidationError as DomainValidationError,
 )
 
@@ -59,6 +61,10 @@ async def _handle_domain_exception(
     elif isinstance(exc, PayloadTooLargeError):
         status = 413
     elif isinstance(exc, DomainValidationError):
+        status = 422
+    elif isinstance(exc, TranscriptionError):
+        status = 422
+    elif isinstance(exc, FrameExtractionError):
         status = 422
     else:
         status = 400

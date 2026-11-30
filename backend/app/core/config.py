@@ -67,6 +67,20 @@ class Settings(BaseSettings):
     audio_sample_rate: int = Field(default=16000, gt=0)
     audio_channels: int = Field(default=1, ge=1, le=2)
 
+    # ── Transcription ────────────────────────────────────────────────────
+    whisper_model: str = "small"
+    whisper_device: str = "auto"
+    whisper_compute_type: str = "auto"
+    whisper_cpu_compute_type: str = "int8"
+    whisper_language: str = "en"
+    whisper_beam_size: int = Field(default=5, ge=1, le=10)
+    whisper_vad_filter: bool = True
+
+    # ── Frame extraction ─────────────────────────────────────────────────
+    frame_extraction_interval_seconds: float = Field(default=5.0, gt=0)
+    frame_output_format: str = "jpg"
+    frame_jpeg_quality: int = Field(default=2, ge=2, le=31)
+
     # ── External providers ───────────────────────────────────────────────
     anthropic_api_key: str = ""
     claude_model_alias: str = ""

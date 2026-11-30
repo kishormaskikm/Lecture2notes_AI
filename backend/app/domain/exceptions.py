@@ -25,3 +25,11 @@ class ValidationError(DomainException):
 
 class PayloadTooLargeError(DomainException):
     """Raised when an uploaded payload exceeds the configured size limit."""
+
+
+class TranscriptionError(DomainException):
+    """Raised when local transcription cannot complete."""
+
+
+class FrameExtractionError(DomainException):
+    """Raised when local frame extraction cannot complete."""

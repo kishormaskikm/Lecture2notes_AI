@@ -64,7 +64,49 @@ Retrieve persisted extraction metadata with:
 curl http://127.0.0.1:8000/api/v1/jobs/<video-id>/audio
 ```
 
-The output is `Lecture2Notes_Output/uploads/<video-id>/audio/extracted_audio.wav`. Configure the Whisper-ready format with `AUDIO_SAMPLE_RATE` (default `16000`) and `AUDIO_CHANNELS` (default `1`). A failed retry preserves the previous valid WAV and removes temporary output.
+The output is `Lecture2Notes_Output/uploads/<video-id>/audio/<video-id>_extracted_audio.wav`. Configure the Whisper-ready format with `AUDIO_SAMPLE_RATE` (default `16000`) and `AUDIO_CHANNELS` (default `1`). A failed retry preserves the previous valid WAV and removes temporary output.
+
+### Transcription
+
+Start faster-whisper transcription for an uploaded video that already has extracted audio:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/jobs/<video-id>/transcribe
+```
+
+Retrieve status or structured transcript JSON:
+
+```bash
+curl http://127.0.0.1:8000/api/v1/jobs/<video-id>/transcription
+curl http://127.0.0.1:8000/api/v1/jobs/<video-id>/transcript
+```
+
+Set `WHISPER_MODEL`, `WHISPER_DEVICE`, `WHISPER_COMPUTE_TYPE`, `WHISPER_CPU_COMPUTE_TYPE`, `WHISPER_LANGUAGE`, `WHISPER_BEAM_SIZE`, and `WHISPER_VAD_FILTER` in `.env`. `WHISPER_DEVICE=auto` detects CUDA availability and otherwise uses CPU. The default model is `small`, CPU compute type is `int8`, language is `en`, beam size is `5`, and VAD filtering is enabled.
+
+Outputs are saved in `Lecture2Notes_Output/uploads/<video-id>/transcript.json`, `subtitles.srt`, and `transcription.json`.
+
+### Frame extraction
+
+Start periodic frame extraction with:
+
+```bash
+curl -X POST "http://127.0.0.1:8000/api/v1/jobs/<video-id>/frames/extract"
+```
+
+Use an interval override or force a retry:
+
+```bash
+curl -X POST "http://127.0.0.1:8000/api/v1/jobs/<video-id>/frames/extract?interval_seconds=10&retry=true"
+```
+
+Retrieve status or frame metadata:
+
+```bash
+curl "http://127.0.0.1:8000/api/v1/jobs/<video-id>/frames"
+curl "http://127.0.0.1:8000/api/v1/jobs/<video-id>/frames/index"
+```
+
+Configure `FRAME_EXTRACTION_INTERVAL_SECONDS`, `FRAME_OUTPUT_FORMAT`, and `FRAME_JPEG_QUALITY`. Defaults are 5 seconds, `jpg`, and quality setting `2`. Frames and `frames_metadata.json` are stored under `Lecture2Notes_Output/uploads/<video-id>/frames/`.
 
 ## Frontend
 

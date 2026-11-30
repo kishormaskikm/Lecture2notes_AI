@@ -14,7 +14,6 @@ from app.integrations.media.ffprobe import FFprobeAdapter
 from app.schemas.audio import AudioExtractionMetadata
 
 logger = logging.getLogger(__name__) 
-_AUDIO_FILENAME = "extracted_audio.wav"
 _AUDIO_METADATA_FILENAME = "audio_extraction.json"
 
 
@@ -68,8 +67,8 @@ class VideoAudioService:
 
         audio_directory = directory / "audio"
         audio_directory.mkdir(parents=True, exist_ok=True)
-        final_path = audio_directory / _AUDIO_FILENAME
-        temp_path = audio_directory / "extracted_audio.part.wav"
+        final_path = audio_directory / f"{video_id}_extracted_audio.wav"
+        temp_path = audio_directory / f"{video_id}_extracted_audio.part.wav"
 
         try:
             temp_path.unlink(missing_ok=True)
@@ -100,7 +99,7 @@ class VideoAudioService:
                 raise RuntimeError("Extracted WAV channel validation failed")
 
             if final_path.exists():
-                backup_path = audio_directory / "extracted_audio.previous.wav"
+                backup_path = audio_directory / f"{video_id}_extracted_audio.previous.wav"
                 final_path.replace(backup_path)
                 try:
                     temp_path.replace(final_path)

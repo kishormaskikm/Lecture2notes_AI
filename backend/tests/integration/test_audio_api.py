@@ -62,7 +62,7 @@ async def test_extract_audio_returns_metadata(audio_client: AsyncClient, tmp_pat
     assert body["channels"] == 1
     assert body["status"] == "extracted"
 
-    wav_path = tmp_path / "uploads" / VIDEO_ID / "audio" / "extracted_audio.wav"
+    wav_path = tmp_path / "uploads" / VIDEO_ID / "audio" / f"{VIDEO_ID}_extracted_audio.wav"
     assert wav_path.is_file()
 
     retrieval = await audio_client.get(f"/api/v1/jobs/{VIDEO_ID}/audio")

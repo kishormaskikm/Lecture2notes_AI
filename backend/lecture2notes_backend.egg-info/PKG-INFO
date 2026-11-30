@@ -8,6 +8,7 @@ Requires-Dist: uvicorn[standard]<1,>=0.32
 Requires-Dist: pydantic<3,>=2.9
 Requires-Dist: pydantic-settings<3,>=2.6
 Requires-Dist: python-dotenv<2,>=1.0
+Requires-Dist: python-multipart<1,>=0.0.20
 Provides-Extra: dev
 Requires-Dist: pytest<9,>=8; extra == "dev"
 Requires-Dist: pytest-asyncio<1,>=0.24; extra == "dev"

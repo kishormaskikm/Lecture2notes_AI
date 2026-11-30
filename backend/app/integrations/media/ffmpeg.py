@@ -148,3 +148,59 @@ class FFmpegAdapter:
                 )
 
         await asyncio.to_thread(run_extract)
+
+    async def extract_frames(
+        self,
+        source: Path,
+        output_directory: Path,
+        interval_seconds: float,
+        output_format: str,
+        jpeg_quality: int,
+    ) -> None:
+        """Extract periodic frames in a single file-to-directory FFmpeg process."""
+        output_directory.mkdir(parents=True, exist_ok=True)
+
+        normalized_format = output_format.lower().lstrip(".")
+        if normalized_format not in {"jpg", "jpeg", "png"}:
+            raise RuntimeError(f"Unsupported frame output format: {output_format}")
+
+        suffix = ".jpg" if normalized_format in {"jpg", "jpeg"} else ".png"
+        pattern = output_directory / f"frame_%06d{suffix}"
+
+        def run_extract() -> None:
+            try:
+                args = [
+                    self._executable,
+                    "-y",
+                    "-v",
+                    "error",
+                    "-i",
+                    str(source),
+                    "-vf",
+                    f"fps=1/{interval_seconds:g}:start_time={interval_seconds:g}",
+                ]
+                if suffix == ".jpg":
+                    args.extend(["-q:v", str(jpeg_quality)])
+                else:
+                    args.extend(["-compression_level", "6"])
+                args.append(str(pattern))
+
+                process = subprocess.run(
+                    args,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    check=False,
+                )
+            except FileNotFoundError as exc:
+                raise RuntimeError(
+                    f"FFmpeg executable not found: '{self._executable}'. "
+                    "Install FFmpeg and restart the backend server."
+                ) from exc
+
+            if process.returncode != 0:
+                message = process.stderr.decode("utf-8", errors="replace").strip()
+                raise RuntimeError(
+                    f"FFmpeg frame extraction failed: {message or 'unknown error'}"
+                )
+
+        await asyncio.to_thread(run_extract)

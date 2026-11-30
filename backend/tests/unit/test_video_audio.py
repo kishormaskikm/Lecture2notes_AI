@@ -78,7 +78,7 @@ async def test_extracts_and_persists_16khz_mono_wav(audio_environment: tuple[Pat
     assert result.sample_rate == 16000
     assert result.channels == 1
     assert result.file_size_bytes > 0
-    assert (directory / "audio" / "extracted_audio.wav").is_file()
+    assert (directory / "audio" / f"{VIDEO_ID}_extracted_audio.wav").is_file()
     assert (directory / "audio_extraction.json").is_file()
     assert service.load(VIDEO_ID) is not None
 
@@ -100,14 +100,14 @@ async def test_ffmpeg_failure_removes_only_temp_output(audio_environment: tuple[
     directory, settings = audio_environment
     audio_directory = directory / "audio"
     audio_directory.mkdir()
-    final_wav = audio_directory / "extracted_audio.wav"
+    final_wav = audio_directory / f"{VIDEO_ID}_extracted_audio.wav"
     final_wav.write_bytes(b"previous-valid-audio")
 
     with pytest.raises(RuntimeError, match="FFmpeg extraction failed"):
         await VideoAudioService(settings, ffmpeg=FakeFFmpeg(fail=True), ffprobe=FakeFFprobe()).extract(VIDEO_ID)
 
     assert final_wav.read_bytes() == b"previous-valid-audio"
-    assert not (audio_directory / "extracted_audio.part.wav").exists()
+    assert not (audio_directory / f"{VIDEO_ID}_extracted_audio.part.wav").exists()
 
 
 @pytest.mark.asyncio
