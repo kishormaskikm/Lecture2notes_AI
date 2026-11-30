@@ -99,3 +99,52 @@ class FFmpegAdapter:
                 )
 
         await asyncio.to_thread(run_ffmpeg)
+
+    async def extract_audio(
+        self,
+        source: Path,
+        destination: Path,
+        sample_rate: int,
+        channels: int,
+    ) -> None:
+        """Extract the primary audio stream to 16-bit PCM mono/stereo WAV."""
+        def run_extract() -> None:
+            try:
+                process = subprocess.run(
+                    [
+                        self._executable,
+                        "-y",
+                        "-v",
+                        "error",
+                        "-i",
+                        str(source),
+                        "-vn",
+                        "-map",
+                        "0:a:0",
+                        "-ac",
+                        str(channels),
+                        "-ar",
+                        str(sample_rate),
+                        "-c:a",
+                        "pcm_s16le",
+                        "-f",
+                        "wav",
+                        str(destination),
+                    ],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    check=False,
+                )
+            except FileNotFoundError as exc:
+                raise RuntimeError(
+                    f"FFmpeg executable not found: '{self._executable}'. "
+                    "Install FFmpeg and restart the backend server."
+                ) from exc
+
+            if process.returncode != 0:
+                message = process.stderr.decode("utf-8", errors="replace").strip()
+                raise RuntimeError(
+                    f"FFmpeg audio extraction failed: {message or 'unknown error'}"
+                )
+
+        await asyncio.to_thread(run_extract)

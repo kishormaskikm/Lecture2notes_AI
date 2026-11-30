@@ -48,7 +48,23 @@ ffmpeg -version
 ffprobe -version
 ```
 
-After an upload, the final file is stored in `Lecture2Notes_Output/uploads/<video-id>/`. A successful compression uses `<video-id>.mp4`; a safe fallback retains the staged source with its original supported extension. Compare source and stored file sizes to confirm storage savings.
+After an upload, the final file is stored in `Lecture2Notes_Output/uploads/<video-id>/`. Compression is currently disabled, so the staged source retains its original supported extension.
+
+### Audio extraction
+
+Extract the original uploaded video's primary audio stream with:
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/v1/jobs/<video-id>/audio/extract
+```
+
+Retrieve persisted extraction metadata with:
+
+```bash
+curl http://127.0.0.1:8000/api/v1/jobs/<video-id>/audio
+```
+
+The output is `Lecture2Notes_Output/uploads/<video-id>/audio/extracted_audio.wav`. Configure the Whisper-ready format with `AUDIO_SAMPLE_RATE` (default `16000`) and `AUDIO_CHANNELS` (default `1`). A failed retry preserves the previous valid WAV and removes temporary output.
 
 ## Frontend
 

@@ -12,7 +12,9 @@ from app.core.config import get_settings
 from app.domain.exceptions import NotFoundError
 from app.schemas.job import VideoUploadResponse
 from app.schemas.video_metadata import VideoMetadata
+from app.schemas.audio import AudioExtractionMetadata
 from app.services.video.metadata import VideoMetadataService
+from app.services.video.audio import VideoAudioService
 from app.services.video.staging import VideoUploadService
 
 logger = logging.getLogger(__name__)
@@ -84,6 +86,40 @@ async def get_video_metadata(video_id: str) -> VideoMetadata:
 			"The video may not exist or metadata extraction may have failed."
 		)
 	return metadata
+
+
+# ── Audio extraction ────────────────────────────────────────────────────────
+
+@router.post(
+    "/{video_id}/audio/extract",
+    response_model=AudioExtractionMetadata,
+    status_code=201,
+    summary="Extract mono 16 kHz WAV audio",
+)
+async def extract_audio(video_id: str) -> AudioExtractionMetadata:
+    """Extract audio from a previously uploaded original video."""
+    if not _VIDEO_ID_RE.match(video_id):
+        raise NotFoundError(f"Video '{video_id}' not found.")
+    return await VideoAudioService(get_settings()).extract(video_id)
+
+
+@router.get(
+    "/{video_id}/audio",
+    response_model=AudioExtractionMetadata,
+    summary="Retrieve extracted audio metadata",
+)
+async def get_audio_extraction(video_id: str) -> AudioExtractionMetadata:
+    """Load persisted audio extraction metadata for a video."""
+    if not _VIDEO_ID_RE.match(video_id):
+        raise NotFoundError(f"Video '{video_id}' not found.")
+
+    result = VideoAudioService(get_settings()).load(video_id)
+    if result is None:
+        raise NotFoundError(
+            f"Audio extraction not found for video '{video_id}'. "
+            "Extract it first with POST /api/v1/jobs/{video_id}/audio/extract."
+        )
+    return result
 
 
 # Future: GET /{job_id}, GET /{job_id}/events, POST /{job_id}/actions

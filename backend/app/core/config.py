@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     ffmpeg_executable: str = "ffmpeg"
     ffprobe_executable: str = "ffprobe"
 
+    # ── Audio extraction ────────────────────────────────────────────────
+    audio_sample_rate: int = Field(default=16000, gt=0)
+    audio_channels: int = Field(default=1, ge=1, le=2)
+
     # ── External providers ───────────────────────────────────────────────
     anthropic_api_key: str = ""
     claude_model_alias: str = ""
