@@ -1,6 +1,6 @@
 # Lecture2Notes AI — Implementation Roadmap
 
-**Current progress:** Phases 1–6 completed. Phase 7 is next.
+**Current progress:** Phases 1–7 completed. Phase 8 is next.
 
 This is a granular implementation roadmap derived from the PRD, not the same numbering as the PRD's five broad delivery phases.
 
@@ -46,7 +46,7 @@ Turn locally stored technical lecture videos into structured learning material u
 - Add tests and manual validation.
 - **Exit:** timestamped candidate frames/screen changes.
 
-### Phase 7 — Frame Deduplication & Important-Frame Selection
+### Phase 7 — Frame Deduplication & Important-Frame Selection ✅
 - Implement configurable perceptual hashing/image similarity or another suitable method.
 - Filter near-duplicates and retain meaningful diagram, whiteboard, slide, code-editor, terminal and browser states.
 - Preserve timestamps and provenance; keep thresholds configurable.
@@ -126,8 +126,8 @@ Generate comprehensive topic-based notes including:
 | 4 | Audio Extraction (FFmpeg) | Completed |
 | 5 | Audio Transcription | Completed |
 | 6 | Video Visual Scanning | Completed |
-| 7 | Frame Deduplication & Selection | **Next** |
-| 8 | OCR Processing | Pending |
+| 7 | Frame Deduplication & Selection | Completed |
+| 8 | OCR Processing | **Next** |
 | 9 | Evidence Alignment & Chunking | Pending |
 | 10 | Claude API Integration | Pending |
 | 11 | Segment-Level AI Analysis | Pending |

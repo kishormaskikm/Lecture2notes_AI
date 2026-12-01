@@ -81,6 +81,11 @@ class Settings(BaseSettings):
     frame_output_format: str = "jpg"
     frame_jpeg_quality: int = Field(default=2, ge=2, le=31)
 
+    # ── Frame selection ──────────────────────────────────────────────────
+    frame_similarity_threshold: int = Field(default=8, ge=0, le=64)
+    frame_hash_algorithm: str = "dhash"
+    frame_max_selected: int = Field(default=0, ge=0)
+
     # ── External providers ───────────────────────────────────────────────
     anthropic_api_key: str = ""
     claude_model_alias: str = ""

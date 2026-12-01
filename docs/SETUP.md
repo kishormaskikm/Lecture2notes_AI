@@ -108,6 +108,29 @@ curl "http://127.0.0.1:8000/api/v1/jobs/<video-id>/frames/index"
 
 Configure `FRAME_EXTRACTION_INTERVAL_SECONDS`, `FRAME_OUTPUT_FORMAT`, and `FRAME_JPEG_QUALITY`. Defaults are 5 seconds, `jpg`, and quality setting `2`. Frames and `frames_metadata.json` are stored under `Lecture2Notes_Output/uploads/<video-id>/frames/`.
 
+### Frame selection
+
+Start deduplication and representative frame selection with:
+
+```bash
+curl -X POST "http://127.0.0.1:8000/api/v1/jobs/<video-id>/frames/select"
+```
+
+Optional threshold, algorithm and maximum limits:
+
+```bash
+curl -X POST "http://127.0.0.1:8000/api/v1/jobs/<video-id>/frames/select?threshold=8&hash_algorithm=dhash&max_selected=0&retry=true"
+```
+
+Retrieve status or selected metadata:
+
+```bash
+curl "http://127.0.0.1:8000/api/v1/jobs/<video-id>/frames/selection"
+curl "http://127.0.0.1:8000/api/v1/jobs/<video-id>/frames/selected"
+```
+
+Configure `FRAME_SIMILARITY_THRESHOLD` (default `8`, range `0–64`), `FRAME_HASH_ALGORITHM` (supported: `dhash`) and `FRAME_MAX_SELECTED` (`0` means unlimited). Selection reads Phase 6 metadata and leaves original extracted images unchanged. It writes `Lecture2Notes_Output/uploads/<video-id>/frame_selection.json` and `frames/selected_frames_metadata.json`.
+
 ## Frontend
 
 ```bash

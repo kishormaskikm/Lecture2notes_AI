@@ -14,12 +14,18 @@ from app.schemas.job import VideoUploadResponse
 from app.schemas.video_metadata import VideoMetadata
 from app.schemas.audio import AudioExtractionMetadata
 from app.schemas.transcription import TranscriptMetadata
-from app.schemas.frames import FrameExtractionStatus, FrameIndex
+from app.schemas.frames import (
+    FrameExtractionStatus,
+    FrameIndex,
+    FrameSelectionStatus,
+    SelectedFrameIndex,
+)
 from app.services.video.metadata import VideoMetadataService
 from app.services.video.audio import VideoAudioService
 from app.services.video.staging import VideoUploadService
 from app.services.video.transcription import TranscriptionService
 from app.services.video.frames import FrameExtractionService
+from app.services.video.frame_selection import FrameSelectionService
 
 logger = logging.getLogger(__name__)
 
@@ -230,6 +236,68 @@ async def get_frame_index(video_id: str) -> FrameIndex:
     index = FrameExtractionService(get_settings()).load_index(video_id)
     if index is None:
         raise NotFoundError(f"Frame metadata not found for video '{video_id}'.")
+    return index
+
+
+# ── Frame selection ───────────────────────────────────────────────────────
+
+@router.post(
+    "/{video_id}/frames/select",
+    response_model=FrameSelectionStatus,
+    status_code=201,
+    summary="Deduplicate and select representative frames",
+)
+async def select_frames(
+    video_id: str,
+    retry: bool = False,
+    threshold: int | None = None,
+    hash_algorithm: str | None = None,
+    max_selected: int | None = None,
+) -> FrameSelectionStatus:
+    """Run visual dHash selection without modifying Phase 6 frame artifacts."""
+    if not _VIDEO_ID_RE.match(video_id):
+        raise NotFoundError(f"Video '{video_id}' not found.")
+    return await FrameSelectionService(get_settings()).select(
+        video_id,
+        threshold=threshold,
+        hash_algorithm=hash_algorithm,
+        retry=retry,
+        max_selected=max_selected,
+    )
+
+
+@router.get(
+    "/{video_id}/frames/selection",
+    response_model=FrameSelectionStatus,
+    summary="Retrieve frame selection status",
+)
+async def get_frame_selection_status(video_id: str) -> FrameSelectionStatus:
+    """Load persisted Phase 7 frame selection status."""
+    if not _VIDEO_ID_RE.match(video_id):
+        raise NotFoundError(f"Video '{video_id}' not found.")
+
+    status = FrameSelectionService(get_settings()).load_status(video_id)
+    if status is None:
+        raise NotFoundError(
+            f"Frame selection not found for video '{video_id}'. "
+            "Start it with POST /api/v1/jobs/{video_id}/frames/select."
+        )
+    return status
+
+
+@router.get(
+    "/{video_id}/frames/selected",
+    response_model=SelectedFrameIndex,
+    summary="Retrieve selected frame metadata",
+)
+async def get_selected_frames(video_id: str) -> SelectedFrameIndex:
+    """Load the separate selected-frame metadata artifact."""
+    if not _VIDEO_ID_RE.match(video_id):
+        raise NotFoundError(f"Video '{video_id}' not found.")
+
+    index = FrameSelectionService(get_settings()).load_index(video_id)
+    if index is None:
+        raise NotFoundError(f"Selected frame metadata not found for video '{video_id}'.")
     return index
 
 

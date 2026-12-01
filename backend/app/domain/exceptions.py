@@ -33,3 +33,7 @@ class TranscriptionError(DomainException):
 
 class FrameExtractionError(DomainException):
     """Raised when local frame extraction cannot complete."""
+
+
+class FrameSelectionError(DomainException):
+    """Raised when intelligent frame selection cannot complete."""
