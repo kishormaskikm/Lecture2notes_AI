@@ -53,6 +53,23 @@ def test_compression_settings_override_from_env(monkeypatch: pytest.MonkeyPatch)
     assert settings.video_compression_keep_original_if_larger is False
 
 
+def test_ocr_settings_override_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """OCR settings should come from environment variables."""
+    monkeypatch.setenv("OCR_ENGINE", "tesseract")
+    monkeypatch.setenv("OCR_LANGUAGE", "eng")
+    monkeypatch.setenv("OCR_CONFIDENCE_THRESHOLD", "35")
+    monkeypatch.setenv("TESSERACT_EXECUTABLE", "C:/OCR/tesseract.exe")
+
+    from app.core.config import get_settings
+    get_settings.cache_clear()
+
+    settings = get_settings()
+    assert settings.ocr_engine == "tesseract"
+    assert settings.ocr_language == "eng"
+    assert settings.ocr_confidence_threshold == 35
+    assert settings.tesseract_executable == "C:/OCR/tesseract.exe"
+
+
 def test_has_api_key_true(monkeypatch: pytest.MonkeyPatch) -> None:
     """has_api_key should be True when the key is non-empty."""
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")

@@ -131,6 +131,42 @@ curl "http://127.0.0.1:8000/api/v1/jobs/<video-id>/frames/selected"
 
 Configure `FRAME_SIMILARITY_THRESHOLD` (default `8`, range `0–64`), `FRAME_HASH_ALGORITHM` (supported: `dhash`) and `FRAME_MAX_SELECTED` (`0` means unlimited). Selection reads Phase 6 metadata and leaves original extracted images unchanged. It writes `Lecture2Notes_Output/uploads/<video-id>/frame_selection.json` and `frames/selected_frames_metadata.json`.
 
+### OCR processing
+
+Run OCR only on selected Phase 7 frame metadata:
+
+```bash
+curl -X POST "http://127.0.0.1:8000/api/v1/jobs/<video-id>/ocr"
+curl -X POST "http://127.0.0.1:8000/api/v1/jobs/<video-id>/ocr?retry=true"
+```
+
+Retrieve persisted OCR status and results:
+
+```bash
+curl "http://127.0.0.1:8000/api/v1/jobs/<video-id>/ocr"
+```
+
+Configure `OCR_ENGINE=tesseract`, `OCR_LANGUAGE=eng`, `OCR_CONFIDENCE_THRESHOLD=0`, and `TESSERACT_EXECUTABLE=tesseract`. Tesseract runs on CPU. Outputs are stored in `Lecture2Notes_Output/uploads/<video-id>/ocr_results.json` and `ocr_text.txt`.
+
+### Evidence alignment and chunking
+
+Generate timestamp-aware evidence chunks after transcript, frame selection and OCR processing:
+
+```bash
+curl -X POST "http://127.0.0.1:8000/api/v1/jobs/<video-id>/evidence/chunks"
+curl -X POST "http://127.0.0.1:8000/api/v1/jobs/<video-id>/evidence/chunks?chunk_duration_seconds=300&chunk_overlap_seconds=30&retry=true"
+```
+
+Retrieve the consolidated chunk artifact:
+
+```bash
+curl "http://127.0.0.1:8000/api/v1/jobs/<video-id>/evidence/chunks"
+```
+
+Configure `EVIDENCE_CHUNK_DURATION_SECONDS` (default `300`) and `EVIDENCE_CHUNK_OVERLAP_SECONDS` (default `30`). Overlap must be less than duration.
+
+Outputs are stored in `Lecture2Notes_Output/uploads/<video-id>/evidence_chunks.json` and `evidence_chunks_preview.md`.
+
 ## Frontend
 
 ```bash

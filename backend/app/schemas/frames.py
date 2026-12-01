@@ -75,6 +75,44 @@ class FrameSelectionStatus(BaseModel):
     error: str | None = None
 
 
+class OCRTextRegion(BaseModel):
+    """One detected OCR text region with optional confidence and bounding box."""
+
+    region_id: str
+    text: str
+    confidence: float | None = Field(default=None, ge=0, le=100)
+    bounding_box: dict[str, int]
+
+
+class FrameOCRResult(BaseModel):
+    """OCR result for one representative selected frame."""
+
+    video_id: str
+    frame_id: str
+    frame_index: int = Field(ge=1)
+    timestamp_seconds: float = Field(ge=0)
+    timestamp_formatted: str
+    image_path: str
+    detected_text: str
+    text_regions: list[OCRTextRegion] = Field(default_factory=list)
+    error: str | None = None
+
+
+class OCRResult(BaseModel):
+    """Consolidated OCR artifact for all selected frames."""
+
+    video_id: str
+    status: Literal["processing", "completed", "failed", "partial"]
+    ocr_engine: str
+    total_frames_processed: int = 0
+    total_frames_with_text: int = 0
+    total_text_regions: int = 0
+    started_at: datetime
+    completed_at: datetime | None = None
+    frames: list[FrameOCRResult] = Field(default_factory=list)
+    error: str | None = None
+
+
 class FrameExtractionStatus(BaseModel):
     """Persisted processing status for frame extraction."""
 

@@ -1,6 +1,6 @@
 # Lecture2Notes AI — Implementation Roadmap
 
-**Current progress:** Phases 1–7 completed. Phase 8 is next.
+**Current progress:** Phases 1–9 completed. Phase 10 is next.
 
 This is a granular implementation roadmap derived from the PRD, not the same numbering as the PRD's five broad delivery phases.
 
@@ -53,14 +53,14 @@ Turn locally stored technical lecture videos into structured learning material u
 - Add tests.
 - **Exit:** useful, reduced frame set with timestamps.
 
-### Phase 8 — OCR Processing
+### Phase 8 — OCR Processing ✅
 - Integrate PaddleOCR or Tesseract as a modular local service.
 - OCR selected frames only; associate text with frame/timestamp.
 - Save useful crops with full-frame references.
 - Flag unreadable or partial text rather than fabricate it; add tests.
 - **Exit:** selected frames have traceable OCR results.
 
-### Phase 9 — Evidence Alignment & Chunking
+### Phase 9 — Evidence Alignment & Chunking ✅
 - Align transcript, selected frames and OCR by timestamp.
 - Divide lecture into overlapping ~5–10-minute windows; preserve original time offsets and context across boundaries.
 - Define stable segment IDs and structured contracts containing transcript, visuals, OCR, timestamps and uncertainty.
@@ -127,9 +127,9 @@ Generate comprehensive topic-based notes including:
 | 5 | Audio Transcription | Completed |
 | 6 | Video Visual Scanning | Completed |
 | 7 | Frame Deduplication & Selection | Completed |
-| 8 | OCR Processing | **Next** |
-| 9 | Evidence Alignment & Chunking | Pending |
-| 10 | Claude API Integration | Pending |
+| 8 | OCR Processing | Completed |
+| 9 | Evidence Alignment & Chunking | Completed |
+| 10 | Claude API Integration | **Next** |
 | 11 | Segment-Level AI Analysis | Pending |
 | 12 | Whole-Lecture Note Synthesis | Pending |
 | 13 | Diagram Generation | Pending |

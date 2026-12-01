@@ -37,3 +37,11 @@ class FrameExtractionError(DomainException):
 
 class FrameSelectionError(DomainException):
     """Raised when intelligent frame selection cannot complete."""
+
+
+class OCRProcessingError(DomainException):
+    """Raised when local OCR processing cannot complete."""
+
+
+class EvidenceAlignmentError(DomainException):
+    """Raised when evidence alignment or chunk generation cannot complete."""

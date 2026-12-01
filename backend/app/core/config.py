@@ -86,6 +86,16 @@ class Settings(BaseSettings):
     frame_hash_algorithm: str = "dhash"
     frame_max_selected: int = Field(default=0, ge=0)
 
+    # ── OCR ──────────────────────────────────────────────────────────────
+    ocr_engine: str = "tesseract"
+    ocr_language: str = "eng"
+    ocr_confidence_threshold: float = Field(default=0.0, ge=0, le=100)
+    tesseract_executable: str = "tesseract"
+
+    # ── Evidence alignment and chunking ──────────────────────────────────
+    evidence_chunk_duration_seconds: float = Field(default=300.0, gt=0)
+    evidence_chunk_overlap_seconds: float = Field(default=30.0, ge=0)
+
     # ── External providers ───────────────────────────────────────────────
     anthropic_api_key: str = ""
     claude_model_alias: str = ""

@@ -19,13 +19,18 @@ from app.schemas.frames import (
     FrameIndex,
     FrameSelectionStatus,
     SelectedFrameIndex,
+    OCRResult,
 )
+from app.schemas.evidence import EvidenceChunkArtifact
 from app.services.video.metadata import VideoMetadataService
 from app.services.video.audio import VideoAudioService
 from app.services.video.staging import VideoUploadService
 from app.services.video.transcription import TranscriptionService
 from app.services.video.frames import FrameExtractionService
 from app.services.video.frame_selection import FrameSelectionService
+from app.services.video.ocr import OCRService
+from app.services.video.evidence import EvidenceAlignmentService
+from app.services.video.evidence import EvidenceAlignmentService
 
 logger = logging.getLogger(__name__)
 
@@ -299,6 +304,84 @@ async def get_selected_frames(video_id: str) -> SelectedFrameIndex:
     if index is None:
         raise NotFoundError(f"Selected frame metadata not found for video '{video_id}'.")
     return index
+
+
+# ── OCR processing ────────────────────────────────────────────────────────
+
+@router.post(
+    "/{video_id}/ocr",
+    response_model=OCRResult,
+    status_code=201,
+    summary="Run local OCR on selected frames",
+)
+async def process_ocr(video_id: str, retry: bool = False) -> OCRResult:
+    """Process Phase 7 representative frames with the configured OCR engine."""
+    if not _VIDEO_ID_RE.match(video_id):
+        raise NotFoundError(f"Video '{video_id}' not found.")
+    return await OCRService(get_settings()).process(video_id, retry=retry)
+
+
+@router.get(
+    "/{video_id}/ocr",
+    response_model=OCRResult,
+    summary="Retrieve OCR status and consolidated results",
+)
+async def get_ocr_result(video_id: str) -> OCRResult:
+    """Load persisted OCR status and frame text results."""
+    if not _VIDEO_ID_RE.match(video_id):
+        raise NotFoundError(f"Video '{video_id}' not found.")
+
+    result = OCRService(get_settings()).load_result(video_id)
+    if result is None:
+        raise NotFoundError(
+            f"OCR results not found for video '{video_id}'. "
+            "Start it with POST /api/v1/jobs/{video_id}/ocr."
+        )
+    return result
+
+
+# ── Evidence alignment and chunking ────────────────────────────────────────
+
+@router.post(
+    "/{video_id}/evidence/chunks",
+    response_model=EvidenceChunkArtifact,
+    status_code=201,
+    summary="Align transcript, frame and OCR evidence into chunks",
+)
+async def align_evidence(
+    video_id: str,
+    retry: bool = False,
+    chunk_duration_seconds: float | None = None,
+    chunk_overlap_seconds: float | None = None,
+) -> EvidenceChunkArtifact:
+    """Generate timestamp-aware evidence chunks for a video."""
+    if not _VIDEO_ID_RE.match(video_id):
+        raise NotFoundError(f"Video '{video_id}' not found.")
+    return await EvidenceAlignmentService(get_settings()).align(
+        video_id,
+        chunk_duration_seconds=chunk_duration_seconds,
+        chunk_overlap_seconds=chunk_overlap_seconds,
+        retry=retry,
+    )
+
+
+@router.get(
+    "/{video_id}/evidence/chunks",
+    response_model=EvidenceChunkArtifact,
+    summary="Retrieve evidence chunk artifact",
+)
+async def get_evidence_chunks(video_id: str) -> EvidenceChunkArtifact:
+    """Load the persisted evidence chunk artifact."""
+    if not _VIDEO_ID_RE.match(video_id):
+        raise NotFoundError(f"Video '{video_id}' not found.")
+
+    artifact = EvidenceAlignmentService(get_settings()).load_artifact(video_id)
+    if artifact is None:
+        raise NotFoundError(
+            f"Evidence chunks not found for video '{video_id}'. "
+            "Start them with POST /api/v1/jobs/{video_id}/evidence/chunks."
+        )
+    return artifact
 
 
 # Future: GET /{job_id}, GET /{job_id}/events, POST /{job_id}/actions
