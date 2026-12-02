@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import logging
 import re
+import asyncio
+import json
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter, File, UploadFile
 
 from app.core.config import get_settings
-from app.domain.exceptions import NotFoundError
+from app.domain.exceptions import ConflictError, NotFoundError, ValidationError
 from app.schemas.job import VideoUploadResponse
 from app.schemas.video_metadata import VideoMetadata
 from app.schemas.audio import AudioExtractionMetadata
@@ -32,12 +36,105 @@ from app.services.video.frame_selection import FrameSelectionService
 from app.services.video.ocr import OCRService
 from app.services.video.evidence import EvidenceAlignmentService
 from app.services.video.ai_evidence import AIEvidenceOptimizationService
+from app.integrations.openai.client import OpenAIService
+from app.schemas.openai_phase10 import Phase10AnalysisStatus
+from app.services.openai_chunk_analysis import OpenAIChunkAnalysisService
+from app.services.openai_input import Phase10InputValidator
+from app.services.image_resolver import Phase10ImageResolver
+from app.services.openai_request_builder import OpenAIMultimodalRequestBuilder
+from app.schemas.openai_api import (
+    Phase10ChunkAnalysisResponse,
+    Phase10ChunkStatusResponse,
+    Phase10JobStatusResponse,
+    Phase10PreflightResponse,
+    Phase10UsageResponse,
+)
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 _VIDEO_ID_RE = re.compile(r"^[a-f0-9]{32}$")
+_CHUNK_ID_RE = re.compile(r"^CHUNK-[0-9]{6}$")
+_analysis_tasks: dict[str, asyncio.Task] = {}
+
+
+def _create_phase10_service(settings):
+    return OpenAIChunkAnalysisService(
+        settings,
+        OpenAIService(settings),
+    )
+
+
+def _load_phase10_status(settings, video_id: str) -> Phase10AnalysisStatus | None:
+    path = (
+        Phase10InputValidator(settings).video_directory(video_id)
+        / "openai_analysis"
+        / "processing_status.json"
+    )
+    if not path.is_file():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        return Phase10AnalysisStatus.model_validate(payload)
+    except (json.JSONDecodeError, OSError, ValueError):
+        return None
+
+
+def _load_phase10_chunk(settings, video_id: str, chunk_id: str) -> dict | None:
+    path = (
+        Phase10InputValidator(settings).video_directory(video_id)
+        / "openai_analysis"
+        / "chunk_analyses"
+        / f"{chunk_id}.json"
+    )
+    if not path.is_file():
+        return None
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        from app.schemas.openai_phase10 import Phase10ChunkAnalysis
+        Phase10ChunkAnalysis.model_validate(payload)
+        return payload
+    except (json.JSONDecodeError, OSError, ValueError):
+        return None
+
+
+async def _validate_phase10_video(video_id: str):
+    if not _VIDEO_ID_RE.match(video_id):
+        raise NotFoundError(f"Video '{video_id}' not found.")
+    settings = get_settings()
+    validator = Phase10InputValidator(settings)
+    validated = await validator.validate(video_id)
+    resolved = Phase10ImageResolver(settings).resolve(validated)
+    prepared = OpenAIMultimodalRequestBuilder(settings).build_all(validated, resolved)
+    return settings, validator, validated, resolved, prepared
+
+
+def _queue_phase10_run(video_id: str, chunk_id: str | None = None, batch_index: int | None = None):
+    if video_id in _analysis_tasks and not _analysis_tasks[video_id].done():
+        raise ConflictError(f"Phase 10 analysis is already active for video '{video_id}'.")
+
+    async def execute() -> None:
+        try:
+            settings = get_settings()
+            service = _create_phase10_service(settings)
+            await service.run(
+                video_id,
+                retry_failed=True,
+                chunk_id=chunk_id,
+                batch_index=batch_index,
+            )
+        except Exception:
+            logger.exception("Phase 10 analysis failed for video %s", video_id)
+
+    task = asyncio.create_task(execute())
+    _analysis_tasks[video_id] = task
+
+    def remove_completed(completed: asyncio.Task) -> None:
+        if _analysis_tasks.get(video_id) is completed:
+            _analysis_tasks.pop(video_id, None)
+
+    task.add_done_callback(remove_completed)
 
 
 # ── Upload ───────────────────────────────────────────────────────────────────
@@ -425,4 +522,368 @@ async def get_ai_evidence_status(video_id: str) -> AIInputStatus:
     return status
 
 
-# Future: GET /{job_id}, GET /{job_id}/events, POST /{job_id}/actions
+# ── Phase 10.7 OpenAI analysis API ────────────────────────────────────────────
+
+@router.get(
+    "/{video_id}/openai/preflight",
+    response_model=Phase10PreflightResponse,
+    summary="Prepare and inspect a Phase 10 analysis preflight",
+)
+async def phase10_preflight(video_id: str) -> Phase10PreflightResponse:
+    settings, validator, validated, resolved, prepared = await _validate_phase10_video(video_id)
+    service = _create_phase10_service(settings)
+    existing = service.load_status(video_id)
+
+    completed = existing.completed_chunks if existing is not None else 0
+    pending = existing.pending_chunks if existing is not None else validated.chunk_count
+    failed = existing.failed_chunks if existing is not None else 0
+
+    return Phase10PreflightResponse(
+        video_id=video_id,
+        phase9_1_available=True,
+        phase9_1_status="available",
+        total_chunks=validated.chunk_count,
+        total_available_images=resolved.successfully_resolved,
+        planned_request_batches=len(prepared),
+        configured_model=settings.openai_model,
+        image_batch_size=settings.openai_image_batch_size,
+        image_detail=settings.openai_image_detail,
+        already_completed_chunks=completed,
+        pending_chunks=pending,
+        failed_chunks=failed,
+        api_key_configured=bool(settings.openai_api_key.strip()),
+        existing_job_status=existing.status if existing is not None else None,
+    )
+
+
+@router.post(
+    "/{video_id}/openai/start",
+    response_model=Phase10JobStatusResponse,
+    status_code=202,
+    summary="Start resumable Phase 10 chunk analysis",
+)
+async def start_phase10_analysis(video_id: str) -> Phase10JobStatusResponse:
+    settings, validator, validated, resolved, prepared = await _validate_phase10_video(video_id)
+    if not settings.openai_api_key.strip():
+        raise ConflictError("OPENAI_API_KEY is not configured.")
+    service = _create_phase10_service(settings)
+    existing = service.load_status(video_id)
+    if existing is not None and existing.status == "processing":
+        raise ConflictError(f"Phase 10 analysis is already active for video '{video_id}'.")
+    _queue_phase10_run(video_id)
+    status = existing or Phase10AnalysisStatus(
+        video_id=video_id,
+        status="pending",
+        total_chunks=validated.chunk_count,
+        pending_chunks=validated.chunk_count,
+        total_batches=len(prepared),
+    )
+    return _build_job_status(status)
+
+
+@router.get(
+    "/{video_id}/openai/status",
+    response_model=Phase10JobStatusResponse,
+    summary="Retrieve persisted Phase 10 overall status",
+)
+async def get_phase10_status(video_id: str) -> Phase10JobStatusResponse:
+    settings, validator, validated, resolved, prepared = await _validate_phase10_video(video_id)
+    status = _create_phase10_service(settings).load_status(video_id)
+    if status is None:
+        raise NotFoundError(f"Phase 10 analysis not found for video '{video_id}'.")
+    return _build_job_status(status)
+
+
+@router.get(
+    "/{video_id}/openai/chunks",
+    response_model=list[Phase10ChunkStatusResponse],
+    summary="Retrieve Phase 10 individual chunk statuses",
+)
+async def get_phase10_chunk_statuses(video_id: str) -> list[Phase10ChunkStatusResponse]:
+    settings, validator, validated, resolved, prepared = await _validate_phase10_video(video_id)
+    status = _create_phase10_service(settings).load_status(video_id)
+    if status is None:
+        raise NotFoundError(f"Phase 10 analysis not found for video '{video_id}'.")
+
+    time_ranges = {
+        chunk.chunk_id: chunk.time_range
+        for chunk in validated.chunks
+    }
+    service = _create_phase10_service(settings)
+    responses: list[Phase10ChunkStatusResponse] = []
+    for chunk in status.chunks:
+        completed = sum(1 for batch in chunk.batches if batch.status == "completed")
+        failed = sum(1 for batch in chunk.batches if batch.status == "failed")
+        artifact_available = service.load_chunk_analysis(video_id, chunk.chunk_id) is not None
+        latest_error = chunk.error_message
+        for batch in reversed(chunk.batches):
+            if batch.error_message:
+                latest_error = batch.error_message
+                break
+        responses.append(Phase10ChunkStatusResponse(
+            chunk_id=chunk.chunk_id,
+            time_range=time_ranges.get(chunk.chunk_id, ""),
+            status=chunk.status,
+            total_batches=chunk.total_batches,
+            completed_batches=completed,
+            failed_batches=failed,
+            retry_count=chunk.retry_count,
+            last_error=latest_error,
+            analysis_artifact_available=artifact_available,
+        ))
+    return responses
+
+
+@router.get(
+    "/{video_id}/openai/chunks/{chunk_id}/status",
+    response_model=Phase10ChunkStatusResponse,
+    summary="Retrieve status for one Phase 10 chunk",
+)
+async def get_phase10_chunk_status(video_id: str, chunk_id: str) -> Phase10ChunkStatusResponse:
+    if not _CHUNK_ID_RE.match(chunk_id):
+        raise ValidationError(f"Invalid chunk ID '{chunk_id}'.")
+    settings, validator, validated, resolved, prepared = await _validate_phase10_video(video_id)
+    status = _create_phase10_service(settings).load_status(video_id)
+    if status is None:
+        raise NotFoundError(f"Phase 10 analysis not found for video '{video_id}'.")
+
+    chunk = next((item for item in status.chunks if item.chunk_id == chunk_id), None)
+    if chunk is None:
+        raise NotFoundError(f"Chunk '{chunk_id}' not found.")
+
+    time_range = next(
+        (item.time_range for item in validated.chunks if item.chunk_id == chunk_id),
+        "",
+    )
+    completed = sum(1 for batch in chunk.batches if batch.status == "completed")
+    failed = sum(1 for batch in chunk.batches if batch.status == "failed")
+    latest_error = chunk.error_message
+    for batch in reversed(chunk.batches):
+        if batch.error_message:
+            latest_error = batch.error_message
+            break
+    artifact_available = (
+        _create_phase10_service(settings).load_chunk_analysis(video_id, chunk_id) is not None
+    )
+    return Phase10ChunkStatusResponse(
+        chunk_id=chunk.chunk_id,
+        time_range=time_range,
+        status=chunk.status,
+        total_batches=chunk.total_batches,
+        completed_batches=completed,
+        failed_batches=failed,
+        retry_count=chunk.retry_count,
+        last_error=latest_error,
+        analysis_artifact_available=artifact_available,
+    )
+
+
+@router.post(
+    "/{video_id}/openai/chunks/{chunk_id}/retry",
+    response_model=Phase10JobStatusResponse,
+    status_code=202,
+    summary="Retry a failed chunk",
+)
+async def retry_phase10_chunk(video_id: str, chunk_id: str) -> Phase10JobStatusResponse:
+    if not _CHUNK_ID_RE.match(chunk_id):
+        raise ValidationError(f"Invalid chunk ID '{chunk_id}'.")
+    settings, validator, validated, resolved, prepared = await _validate_phase10_video(video_id)
+    status = _create_phase10_service(settings).load_status(video_id)
+    if status is None:
+        raise NotFoundError(f"Phase 10 analysis not found for video '{video_id}'.")
+    chunk_status = next(
+        (chunk for chunk in status.chunks if chunk.chunk_id == chunk_id),
+        None,
+    )
+    if chunk_status is None:
+        raise NotFoundError(f"Chunk '{chunk_id}' not found.")
+    if chunk_status.status not in {"failed", "partially_completed"}:
+        raise ConflictError(f"Chunk '{chunk_id}' has no eligible failed work.")
+    if not settings.openai_api_key.strip():
+        raise ConflictError("OPENAI_API_KEY is not configured.")
+    _queue_phase10_run(video_id, chunk_id=chunk_id)
+    return _build_job_status(status)
+
+
+@router.post(
+    "/{video_id}/openai/chunks/{chunk_id}/batches/{batch_index}/retry",
+    response_model=Phase10JobStatusResponse,
+    status_code=202,
+    summary="Retry one failed chunk batch",
+)
+async def retry_phase10_batch(
+    video_id: str,
+    chunk_id: str,
+    batch_index: int,
+) -> Phase10JobStatusResponse:
+    if not _CHUNK_ID_RE.match(chunk_id):
+        raise ValidationError(f"Invalid chunk ID '{chunk_id}'.")
+    if batch_index < 1:
+        raise ValidationError("Batch index must be at least 1.")
+    settings, validator, validated, resolved, prepared = await _validate_phase10_video(video_id)
+    status = _create_phase10_service(settings).load_status(video_id)
+    if status is None:
+        raise NotFoundError(f"Phase 10 analysis not found for video '{video_id}'.")
+    chunk_status = next((chunk for chunk in status.chunks if chunk.chunk_id == chunk_id), None)
+    if chunk_status is None:
+        raise NotFoundError(f"Chunk '{chunk_id}' not found.")
+    batch_status = next(
+        (batch for batch in chunk_status.batches if batch.batch_index == batch_index),
+        None,
+    )
+    if batch_status is None:
+        raise NotFoundError(f"Batch {batch_index} not found for chunk '{chunk_id}'.")
+    if batch_status.status != "failed":
+        raise ConflictError(
+            f"Batch {batch_index} for chunk '{chunk_id}' is not eligible for retry."
+        )
+    if not settings.openai_api_key.strip():
+        raise ConflictError("OPENAI_API_KEY is not configured.")
+    _queue_phase10_run(video_id, chunk_id=chunk_id, batch_index=batch_index)
+    return _build_job_status(status)
+
+
+@router.post(
+    "/{video_id}/openai/resume",
+    response_model=Phase10JobStatusResponse,
+    status_code=202,
+    summary="Resume interrupted Phase 10 analysis",
+)
+async def resume_phase10_analysis(video_id: str) -> Phase10JobStatusResponse:
+    settings, validator, validated, resolved, prepared = await _validate_phase10_video(video_id)
+    status = _create_phase10_service(settings).load_status(video_id)
+    if status is None:
+        raise NotFoundError(f"Phase 10 analysis not found for video '{video_id}'.")
+    if status.status not in {"pending", "processing", "partially_completed", "failed"}:
+        raise ConflictError(f"Phase 10 analysis for video '{video_id}' is already completed.")
+    if not settings.openai_api_key.strip():
+        raise ConflictError("OPENAI_API_KEY is not configured.")
+    _queue_phase10_run(video_id)
+    return _build_job_status(status)
+
+
+@router.get(
+    "/{video_id}/openai/usage",
+    response_model=Phase10UsageResponse,
+    summary="Retrieve persisted Phase 10 usage metadata",
+)
+async def get_phase10_usage(video_id: str) -> Phase10UsageResponse:
+    settings, validator, validated, resolved, prepared = await _validate_phase10_video(video_id)
+    status = _create_phase10_service(settings).load_status(video_id)
+    if status is None:
+        raise NotFoundError(f"Phase 10 usage not found for video '{video_id}'.")
+
+    usage = status.usage
+    processing_duration = None
+    if status.started_at is not None:
+        end = status.completed_at or datetime.now(timezone.utc)
+        processing_duration = max(0.0, (end - status.started_at).total_seconds())
+
+    per_chunk: dict[str, dict] = {}
+    for chunk in status.chunks:
+        path = (
+            Phase10InputValidator(settings).video_directory(video_id)
+            / "openai_analysis"
+            / "chunk_analyses"
+            / f"{chunk.chunk_id}.json"
+        )
+        if path.is_file():
+            try:
+                payload = __import__("json").loads(path.read_text(encoding="utf-8"))
+                per_chunk[chunk.chunk_id] = payload.get("usage", {})
+            except (OSError, ValueError):
+                per_chunk[chunk.chunk_id] = {}
+
+    return Phase10UsageResponse(
+        video_id=video_id,
+        model=usage.get("model"),
+        total_api_requests=status.total_api_requests,
+        input_tokens=usage.get("input_tokens"),
+        output_tokens=usage.get("output_tokens"),
+        total_tokens=usage.get("total_tokens"),
+        image_count=resolved.successfully_resolved,
+        completed_chunks=status.completed_chunks,
+        processing_duration_seconds=processing_duration,
+        per_chunk_usage=per_chunk,
+    )
+
+
+@router.get(
+    "/{video_id}/openai/chunks/{chunk_id}",
+    response_model=Phase10ChunkAnalysisResponse,
+    summary="Retrieve a validated persisted chunk analysis",
+)
+async def get_phase10_chunk_analysis(video_id: str, chunk_id: str):
+    if not _CHUNK_ID_RE.match(chunk_id):
+        raise ValidationError(f"Invalid chunk ID '{chunk_id}'.")
+    settings, validator, validated, resolved, prepared = await _validate_phase10_video(video_id)
+    payload = _create_phase10_service(settings).load_chunk_analysis(video_id, chunk_id)
+    if payload is None:
+        raise NotFoundError(
+            f"Completed analysis artifact not found for chunk '{chunk_id}'."
+        )
+    return Phase10ChunkAnalysisResponse.model_validate(payload)
+
+
+def _build_job_status(status: Phase10AnalysisStatus) -> Phase10JobStatusResponse:
+    total = status.total_batches
+    completed = status.successful_batches
+    progress = (completed / total * 100.0) if total else 0.0
+    if status.status == "completed":
+        progress = 100.0
+
+    current: dict[str, Any] | None = None
+    processing_chunks = [
+        chunk for chunk in status.chunks
+        if chunk.status in {"processing", "partially_completed"}
+    ]
+    if processing_chunks:
+        chunk = processing_chunks[0]
+        current = {
+            "chunk_id": chunk.chunk_id,
+            "status": chunk.status,
+            "successful_batches": chunk.successful_batches,
+            "failed_batches": chunk.failed_batches,
+            "total_batches": chunk.total_batches,
+        }
+
+    latest_error = None
+    latest_warning = None
+    for chunk in reversed(status.chunks):
+        if chunk.error_message and latest_error is None:
+            latest_error = chunk.error_message
+        if latest_error is None:
+            for batch in reversed(chunk.batches):
+                if batch.error_message:
+                    latest_error = batch.error_message
+                    break
+        if chunk.status == "partially_completed":
+            latest_warning = chunk.error_message
+        if latest_error and latest_warning:
+            break
+
+    return Phase10JobStatusResponse(
+        job_id=f"phase10:{status.video_id}",
+        video_id=status.video_id,
+        status=status.status,
+        total_chunks=status.total_chunks,
+        completed_chunks=status.completed_chunks,
+        partially_completed_chunks=status.partially_completed_chunks,
+        failed_chunks=status.failed_chunks,
+        pending_chunks=status.pending_chunks,
+        total_batches=total,
+        completed_batches=status.successful_batches,
+        failed_batches=status.failed_batches,
+        progress_percentage=round(progress, 2),
+        current_processing=current,
+        started_at=status.started_at,
+        last_updated_at=(
+            max(
+                (chunk.last_attempt_at for chunk in status.chunks if chunk.last_attempt_at),
+                default=status.started_at,
+            )
+        ),
+        completed_at=status.completed_at,
+        latest_error=latest_error,
+        latest_warning=latest_warning,
+    )

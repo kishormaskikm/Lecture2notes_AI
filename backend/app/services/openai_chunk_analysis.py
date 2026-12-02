@@ -45,7 +45,32 @@ class OpenAIChunkAnalysisService:
     def analysis_directory(self, video_id: str) -> Path:
         return self._validator.video_directory(video_id) / "openai_analysis"
 
-    async def run(self, video_id: str, retry_failed: bool = True) -> Phase10AnalysisStatus:
+    def load_status(self, video_id: str) -> Phase10AnalysisStatus | None:
+        """Load persisted overall status for API polling and restart recovery."""
+        path = self.analysis_directory(video_id) / "processing_status.json"
+        if not path.is_file():
+            return None
+        return self._load_status(path, video_id)
+
+    def load_chunk_analysis(self, video_id: str, chunk_id: str) -> dict[str, Any] | None:
+        """Load and validate a completed or partial persisted chunk artifact."""
+        path = self.analysis_directory(video_id) / "chunk_analyses" / f"{chunk_id}.json"
+        if not path.is_file():
+            return None
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+            Phase10ChunkAnalysis.model_validate(payload)
+            return payload
+        except (json.JSONDecodeError, OSError, ValidationError):
+            return None
+
+    async def run(
+        self,
+        video_id: str,
+        retry_failed: bool = True,
+        chunk_id: str | None = None,
+        batch_index: int | None = None,
+    ) -> Phase10AnalysisStatus:
         validated = await self._validator.validate(video_id)
         resolved = self._resolver.resolve(validated)
         prepared = self._builder.build_all(validated, resolved)
@@ -71,6 +96,11 @@ class OpenAIChunkAnalysisService:
             validated.chunks,
             key=lambda item: (item.time_range.split(" - ", 1)[0], item.chunk_id),
         ):
+            if chunk_id is not None and chunk.chunk_id != chunk_id:
+                existing = existing_chunk_status.get(chunk.chunk_id)
+                if existing is not None:
+                    status.chunks.append(existing)
+                continue
             chunk_requests = prepared_by_chunk.get(chunk.chunk_id, [])
             chunk_status = existing_chunk_status.get(chunk.chunk_id)
             if chunk_status is None:
@@ -116,6 +146,20 @@ class OpenAIChunkAnalysisService:
             } if resolved_chunk is not None else set()
 
             for request in chunk_requests:
+                if batch_index is not None and request.metadata.batch_index != batch_index:
+                    if self._batch_is_persisted(directory, chunk.chunk_id, request.metadata.batch_index):
+                        persisted = self._load_batch(
+                            directory,
+                            chunk.chunk_id,
+                            request.metadata.batch_index,
+                        )
+                        try:
+                            successful.append(
+                                Phase10ChunkAnalysis.model_validate(persisted["analysis"])
+                            )
+                        except (KeyError, ValidationError):
+                            pass
+                    continue
                 batch_status = next(
                     (
                         item
@@ -294,12 +338,49 @@ class OpenAIChunkAnalysisService:
 
     def _text_format(self) -> dict[str, Any]:
         schema = Phase10ChunkAnalysis.model_json_schema()
+        self._normalize_strict_schema(schema)
         return {
             "type": "json_schema",
             "name": "lecture_chunk_analysis",
             "strict": True,
             "schema": schema,
         }
+
+    @classmethod
+    def _normalize_strict_schema(cls, schema: dict[str, Any]) -> None:
+        """Normalize a Pydantic schema to the strict Structured Outputs subset."""
+        for key in ("$defs", "definitions"):
+            definitions = schema.get(key)
+            if isinstance(definitions, dict):
+                for definition in definitions.values():
+                    if isinstance(definition, dict):
+                        cls._normalize_strict_node(definition)
+        cls._normalize_strict_node(schema)
+
+    @classmethod
+    def _normalize_strict_node(cls, node: dict[str, Any]) -> None:
+        if "const" in node:
+            node["enum"] = [node.pop("const")]
+        node.pop("default", None)
+
+        properties = node.get("properties")
+        if node.get("type") == "object" and isinstance(properties, dict):
+            node["additionalProperties"] = False
+            node["required"] = list(properties)
+            for value in properties.values():
+                if isinstance(value, dict):
+                    cls._normalize_strict_node(value)
+
+        items = node.get("items")
+        if isinstance(items, dict):
+            cls._normalize_strict_node(items)
+
+        for union_key in ("anyOf", "allOf", "oneOf"):
+            variants = node.get(union_key)
+            if isinstance(variants, list):
+                for variant in variants:
+                    if isinstance(variant, dict):
+                        cls._normalize_strict_node(variant)
 
     def _parse_and_validate_result(
         self,
@@ -378,10 +459,11 @@ class OpenAIChunkAnalysisService:
         seen: set[str] = set()
         for analysis in analyses:
             for item in getattr(analysis, field):
-                key = json.dumps(item, sort_keys=True, ensure_ascii=False)
+                value = item.model_dump(mode="json") if hasattr(item, "model_dump") else item
+                key = json.dumps(value, sort_keys=True, ensure_ascii=False)
                 if key not in seen:
                     seen.add(key)
-                    merged.append(item)
+                    merged.append(value)
         return merged
 
     @staticmethod
@@ -457,6 +539,7 @@ class OpenAIChunkAnalysisService:
             merged.setdefault("models", {})
             model = str(incoming["model"])
             merged["models"][model] = int(merged["models"].get(model, 0)) + 1
+            merged.setdefault("model", model)
         return merged
 
     def _save_status(

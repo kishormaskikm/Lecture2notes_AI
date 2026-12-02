@@ -256,3 +256,33 @@ async def test_wrong_chunk_identity_is_rejected(execution_environment) -> None:
 
     assert status.status == "failed"
     assert status.failed_batches >= 1
+
+
+def test_text_format_schema_matches_strict_structured_output_rules(execution_environment) -> None:
+    settings, directory, validated, resolved, prepared = execution_environment
+    validator = FakeValidator(validated)
+    validator.validated_directory = directory
+    service = OpenAIChunkAnalysisService(
+        settings,
+        FakeOpenAI(),
+        validator=validator,
+        resolver=FakeResolver(resolved),
+        request_builder=FakeBuilder(prepared),
+    )
+    schema = service._text_format()["schema"]
+
+    def assert_strict(node) -> None:
+        if not isinstance(node, dict):
+            return
+        if node.get("type") == "object" and isinstance(node.get("properties"), dict):
+            assert node.get("additionalProperties") is False
+            assert set(node.get("required", [])) == set(node["properties"])
+        assert "const" not in node
+        for value in node.values():
+            if isinstance(value, dict):
+                assert_strict(value)
+            elif isinstance(value, list):
+                for item in value:
+                    assert_strict(item)
+
+    assert_strict(schema)

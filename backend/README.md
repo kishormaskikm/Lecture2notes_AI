@@ -102,3 +102,25 @@ backend/
 ├── worker/                # Dedicated processing worker (future phases)
 └── pyproject.toml         # Dependencies and tool config
 ```
+
+## Phase 10.7 OpenAI analysis API
+
+The backend exposes Phase 10 processing under
+`/api/v1/jobs/{video_id}/openai`:
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/preflight` | Validate Phase 9.1 inputs and report planned work |
+| `POST` | `/start` | Start resumable in-process background analysis |
+| `GET` | `/status` | Retrieve overall persisted processing status |
+| `GET` | `/chunks` | Retrieve per-chunk status summaries |
+| `GET` | `/chunks/{chunk_id}/status` | Retrieve one chunk status |
+| `POST` | `/chunks/{chunk_id}/retry` | Retry eligible failed chunk work |
+| `POST` | `/chunks/{chunk_id}/batches/{batch_index}/retry` | Retry one failed batch |
+| `POST` | `/resume` | Resume pending or interrupted persisted work |
+| `GET` | `/usage` | Retrieve provider usage metadata |
+| `GET` | `/chunks/{chunk_id}` | Retrieve a validated persisted chunk analysis |
+
+All video and chunk identifiers are validated. Responses exclude API keys,
+filesystem paths, image base64 payloads, and full internal batch inputs.
+OpenAI calls are mocked in API tests and do not consume API credits.

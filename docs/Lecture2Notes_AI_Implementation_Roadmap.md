@@ -158,13 +158,13 @@ Turn locally stored technical lecture videos into structured learning material u
 
 **Deliverables:** Processing manifest, retry/resume support and usage summary.
 
-### 10.7 API and frontend integration
-- Add endpoints using existing FastAPI conventions.
-- Support start, status, retry and resume operations as appropriate.
-- Add minimal UI for starting analysis and viewing per-chunk progress.
-- Keep large image payloads and secrets out of frontend responses.
+### 10.7 Backend API integration ✅
+- Expose preflight, start, status, chunk status, retry, resume, usage and chunk retrieval endpoints.
+- Reuse the existing resumable `OpenAIChunkAnalysisService`.
+- Keep large image payloads and secrets out of API responses.
+- Frontend implementation is deferred.
 
-**Deliverables:** API routes, minimal UI and integration tests.
+**Deliverables:** Backend API routes and mocked integration tests.
 
 ### Phase 10 acceptance checklist
 - [ ] Actual image content is sent to a vision-capable model.
@@ -397,7 +397,7 @@ Do not begin the next phase until the current phase's acceptance checklist has b
 | 8 | OCR Processing | Completed |
 | 9 | Evidence Alignment & Chunking | Completed |
 | 9.1 | AI Evidence Optimization | Completed |
-| 10 | OpenAI Multimodal Chunk-Level Analysis | **10.1/10.2/10.3/10.4/10.5/10.6 Complete; 10.7 Pending** |
+| 10 | OpenAI Multimodal Chunk-Level Analysis | **10.1–10.7 Complete (backend API integration)** |
 | 11 | Lecture-Level Context Synthesis | Pending |
 | 12 | Claude Context & Prompt Generation | Pending |
 | 13 | Manual Claude + Excalidraw Notes Generation | Pending |

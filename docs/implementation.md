@@ -79,3 +79,34 @@ Status: Completed
 - Returns structured outcomes for resolved, missing, unsafe, unsupported, corrupted, empty and read-error frames.
 - Supports whole-video and single-chunk resolution while preserving frame/timestamp/chunk associations.
 - Does not modify Phase 9.1 artifacts or frame images and does not make OpenAI calls.
+
+## Phase 10.5 — Chunk Analysis
+
+Status: Completed
+
+- Executes prepared multimodal batches independently through the Responses API.
+- Requests structured JSON and validates the versioned `10.5` chunk schema.
+- Separates lecture evidence from supplementary model explanation.
+- Persists successful batch and merged chunk artifacts.
+- Rejects malformed analysis and frame references outside chunk evidence.
+
+## Phase 10.6 — Persistence and Resumability
+
+Status: Completed
+
+- Persists batch, chunk, status and manifest artifacts atomically.
+- Skips completed chunks and batches on reruns.
+- Tracks pending, processing, completed, partially completed and failed states.
+- Records persisted usage metadata without claiming exact cost.
+
+## Phase 10.7 — Backend API Integration
+
+Status: Completed
+
+- Exposes preflight, start, status, chunk status, retry, resume, usage and chunk retrieval APIs.
+- Reuses `Phase10InputValidator`, `Phase10ImageResolver`,
+  `OpenAIMultimodalRequestBuilder`, `OpenAIChunkAnalysisService` and `OpenAIService`.
+- Prevents duplicate active in-process analysis tasks per video.
+- Uses persisted artifacts as the status source and preserves completed work.
+- Returns no API keys, private filesystem paths or image base64 payloads.
+- API tests mock OpenAI execution and consume no API credits.

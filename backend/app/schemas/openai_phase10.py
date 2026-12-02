@@ -78,6 +78,60 @@ class Phase10SourceTimestamp(BaseModel):
     timestamp_range: str | None = None
 
 
+class Phase10Concept(BaseModel):
+    """Structured concept entry that is compatible with strict JSON output."""
+
+    model_config = {"extra": "allow"}
+
+    name: str
+    definition: str
+    technical_details: list[str] = Field(default_factory=list)
+    examples: list[str] = Field(default_factory=list)
+
+
+class Phase10LectureEvidence(BaseModel):
+    """One traceable claim grounded in lecture evidence."""
+
+    model_config = {"extra": "allow"}
+
+    claim: str
+    frame_ids: list[str] = Field(default_factory=list)
+    transcript_segment_ids: list[str] = Field(default_factory=list)
+    timestamp_range: str | None = None
+
+
+class Phase10SupplementaryExplanation(BaseModel):
+    """Model-added explanation, explicitly separate from lecture evidence."""
+
+    model_config = {"extra": "allow"}
+
+    topic: str
+    explanation: str
+    relevance: str = ""
+
+
+class Phase10VisualAnalysis(BaseModel):
+    """Description of one visual source frame."""
+
+    model_config = {"extra": "allow"}
+
+    frame_id: str
+    observation: str
+    timestamp: str | None = None
+    diagram_elements: list[str] = Field(default_factory=list)
+
+
+class Phase10Relationship(BaseModel):
+    """A relationship between lecture concepts."""
+
+    model_config = {"extra": "allow"}
+
+    source_concept: str
+    target_concept: str
+    relationship: str
+    timestamp_range: str | None = None
+
+
 class Phase10ChunkAnalysis(BaseModel):
     """Versioned logical chunk-analysis result."""
 
@@ -86,13 +140,13 @@ class Phase10ChunkAnalysis(BaseModel):
     chunk_id: str
     time_range: str
     topics: list[str] = Field(default_factory=list)
-    concepts: list[dict] = Field(default_factory=list)
-    lecture_evidence: list[dict] = Field(default_factory=list)
-    supplementary_explanation: list[dict] = Field(default_factory=list)
+    concepts: list[Phase10Concept] = Field(default_factory=list)
+    lecture_evidence: list[Phase10LectureEvidence] = Field(default_factory=list)
+    supplementary_explanation: list[Phase10SupplementaryExplanation] = Field(default_factory=list)
     technical_explanations: list[str] = Field(default_factory=list)
     examples_and_code: list[str] = Field(default_factory=list)
-    visual_analysis: list[dict] = Field(default_factory=list)
-    relationships: list[dict] = Field(default_factory=list)
+    visual_analysis: list[Phase10VisualAnalysis] = Field(default_factory=list)
+    relationships: list[Phase10Relationship] = Field(default_factory=list)
     tradeoffs_and_best_practices: list[str] = Field(default_factory=list)
     timestamps_and_sources: list[Phase10SourceTimestamp] = Field(default_factory=list)
     uncertainties: list[str] = Field(default_factory=list)

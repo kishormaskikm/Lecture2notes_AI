@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -61,6 +62,30 @@ class OpenAIService:
                 timeout=settings.openai_timeout,
                 max_retries=0,
             )
+
+    @staticmethod
+    def _invalid_request_message(exc: BadRequestError) -> str:
+        """Return provider error identifiers without storing request contents."""
+        error = getattr(exc, "body", None)
+        if isinstance(error, dict):
+            nested_error = error.get("error")
+            if isinstance(nested_error, dict):
+                error = nested_error
+
+        code = error.get("code") if isinstance(error, dict) else None
+        param = error.get("param") if isinstance(error, dict) else None
+        code = code or getattr(exc, "code", None)
+        param = param or getattr(exc, "param", None)
+
+        details: list[str] = []
+        if isinstance(code, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", code):
+            details.append(f"code={code}")
+        if isinstance(param, str) and re.fullmatch(r"[A-Za-z0-9_.\[\]-]{1,160}", param):
+            details.append(f"param={param}")
+
+        if details:
+            return f"OpenAI rejected request configuration ({', '.join(details)})."
+        return "OpenAI rejected the request configuration or model identifier."
 
     def create_text_response(
         self,
@@ -126,6 +151,10 @@ class OpenAIService:
                 raise OpenAITemporaryError(
                     "Could not connect to OpenAI after bounded retries."
                 ) from exc
+            except BadRequestError as exc:
+                raise OpenAIInvalidRequestError(
+                    self._invalid_request_message(exc)
+                ) from exc
             except APIStatusError as exc:
                 status_code = getattr(exc, "status_code", None)
                 if status_code is not None and int(status_code) >= 500:
@@ -137,10 +166,6 @@ class OpenAIService:
                     ) from exc
                 raise OpenAIInvalidRequestError(
                     "OpenAI rejected the request configuration."
-                ) from exc
-            except BadRequestError as exc:
-                raise OpenAIInvalidRequestError(
-                    "OpenAI rejected the request configuration or model identifier."
                 ) from exc
             except OpenAITemporaryError:
                 raise
@@ -214,6 +239,10 @@ class OpenAIService:
                 raise OpenAITemporaryError(
                     "Could not connect to OpenAI after bounded retries."
                 ) from exc
+            except BadRequestError as exc:
+                raise OpenAIInvalidRequestError(
+                    self._invalid_request_message(exc)
+                ) from exc
             except APIStatusError as exc:
                 status_code = getattr(exc, "status_code", None)
                 if status_code is not None and int(status_code) >= 500:
@@ -225,10 +254,6 @@ class OpenAIService:
                     ) from exc
                 raise OpenAIInvalidRequestError(
                     "OpenAI rejected the request configuration."
-                ) from exc
-            except BadRequestError as exc:
-                raise OpenAIInvalidRequestError(
-                    "OpenAI rejected the request configuration or model identifier."
                 ) from exc
             except OpenAITemporaryError:
                 raise

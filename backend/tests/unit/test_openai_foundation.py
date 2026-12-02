@@ -171,6 +171,38 @@ def test_bad_request_is_permanent(openai_settings) -> None:
         service.create_text_response("hello")
 
 
+def test_bad_request_includes_safe_provider_code_and_parameter(openai_settings) -> None:
+    from openai import BadRequestError
+
+    request = httpx.Request("POST", "https://api.openai.com/v1/responses")
+    response = httpx.Response(400, request=request)
+    exc = BadRequestError(
+        "provider details may include request content",
+        response=response,
+        body={
+            "error": {
+                "code": "invalid_json_schema",
+                "param": "text.format.schema.properties.concepts.items",
+                "message": "Do not expose this provider message.",
+            }
+        },
+    )
+    service = OpenAIService(
+        openai_settings,
+        client=FakeClient(FakeResponses(exc=exc)),
+        sleep=lambda _: None,
+    )
+
+    with pytest.raises(OpenAIInvalidRequestError) as error:
+        service.create_multimodal_response(
+            input_items=[{"role": "user", "content": "test"}]
+        )
+
+    assert "invalid_json_schema" in str(error.value)
+    assert "text.format.schema.properties.concepts.items" in str(error.value)
+    assert "Do not expose" not in str(error.value)
+
+
 def test_multimodal_response_accepts_input_items_and_text_format(openai_settings) -> None:
     response = SimpleNamespace(
         id="resp_multimodal",
