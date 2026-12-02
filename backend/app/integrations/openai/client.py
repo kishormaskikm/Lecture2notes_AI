@@ -147,6 +147,94 @@ class OpenAIService:
 
         raise OpenAITemporaryError("OpenAI request failed after bounded retries.")
 
+    def create_multimodal_response(
+        self,
+        input_items: list[dict[str, Any]],
+        text_format: dict[str, Any] | None = None,
+        instructions: str | None = None,
+        model: str | None = None,
+    ) -> OpenAITextResult:
+        """Call Responses API with SDK-compatible text/image input items."""
+        if not isinstance(input_items, list) or not input_items:
+            raise OpenAIInvalidRequestError("OpenAI multimodal input must not be empty.")
+
+        selected_model = model or self._settings.openai_model
+        if not selected_model.strip():
+            raise OpenAIInvalidRequestError("OPENAI_MODEL must not be empty.")
+
+        attempts = self._settings.openai_max_retries + 1
+        started = time.perf_counter()
+
+        for attempt in range(attempts):
+            try:
+                kwargs: dict[str, Any] = {
+                    "model": selected_model,
+                    "input": input_items,
+                }
+                if instructions:
+                    kwargs["instructions"] = instructions
+                if text_format:
+                    kwargs["text"] = {"format": text_format}
+
+                response = self._client.responses.create(**kwargs)
+                duration = time.perf_counter() - started
+                usage = self._extract_usage(response, selected_model, duration)
+                text = getattr(response, "output_text", None)
+                if not isinstance(text, str):
+                    text = self._extract_output_text(response)
+                if not isinstance(text, str) or not text.strip():
+                    raise OpenAITemporaryError(
+                        "OpenAI returned an unexpected response without text output."
+                    )
+
+                return OpenAITextResult(text=text, usage=usage)
+
+            except AuthenticationError as exc:
+                raise OpenAIAuthenticationError(
+                    "OpenAI authentication failed. Check the configured API key."
+                ) from exc
+            except RateLimitError as exc:
+                if attempt + 1 < attempts:
+                    self._sleep(0.5 * (2**attempt))
+                    continue
+                raise OpenAIRateLimitError(
+                    "OpenAI rate limit reached after bounded retries."
+                ) from exc
+            except APITimeoutError as exc:
+                if attempt + 1 < attempts:
+                    self._sleep(0.5 * (2**attempt))
+                    continue
+                raise OpenAITimeoutError(
+                    "OpenAI request timed out after bounded retries."
+                ) from exc
+            except APIConnectionError as exc:
+                if attempt + 1 < attempts:
+                    self._sleep(0.5 * (2**attempt))
+                    continue
+                raise OpenAITemporaryError(
+                    "Could not connect to OpenAI after bounded retries."
+                ) from exc
+            except APIStatusError as exc:
+                status_code = getattr(exc, "status_code", None)
+                if status_code is not None and int(status_code) >= 500:
+                    if attempt + 1 < attempts:
+                        self._sleep(0.5 * (2**attempt))
+                        continue
+                    raise OpenAITemporaryError(
+                        "OpenAI temporary service failure after bounded retries."
+                    ) from exc
+                raise OpenAIInvalidRequestError(
+                    "OpenAI rejected the request configuration."
+                ) from exc
+            except BadRequestError as exc:
+                raise OpenAIInvalidRequestError(
+                    "OpenAI rejected the request configuration or model identifier."
+                ) from exc
+            except OpenAITemporaryError:
+                raise
+
+        raise OpenAITemporaryError("OpenAI request failed after bounded retries.")
+
     async def create_text_response_async(
         self,
         input_text: str,
@@ -157,6 +245,22 @@ class OpenAIService:
         return await asyncio.to_thread(
             self.create_text_response,
             input_text,
+            instructions,
+            model,
+        )
+
+    async def create_multimodal_response_async(
+        self,
+        input_items: list[dict[str, Any]],
+        text_format: dict[str, Any] | None = None,
+        instructions: str | None = None,
+        model: str | None = None,
+    ) -> OpenAITextResult:
+        """Async convenience wrapper for a prepared multimodal request."""
+        return await asyncio.to_thread(
+            self.create_multimodal_response,
+            input_items,
+            text_format,
             instructions,
             model,
         )

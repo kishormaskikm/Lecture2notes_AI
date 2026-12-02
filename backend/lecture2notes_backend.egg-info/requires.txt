@@ -4,6 +4,10 @@ pydantic<3,>=2.9
 pydantic-settings<3,>=2.6
 python-dotenv<2,>=1.0
 python-multipart<1,>=0.0.20
+faster-whisper<2,>=1.1
+Pillow<12,>=11
+pytesseract<1,>=0.3
+openai<3,>=2.32
 
 [dev]
 pytest<9,>=8

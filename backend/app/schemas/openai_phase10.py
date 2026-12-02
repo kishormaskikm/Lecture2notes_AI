@@ -81,12 +81,14 @@ class Phase10SourceTimestamp(BaseModel):
 class Phase10ChunkAnalysis(BaseModel):
     """Versioned logical chunk-analysis result."""
 
-    schema_version: Literal["10.0"] = "10.0"
+    schema_version: Literal["10.5"] = "10.5"
     video_id: str
     chunk_id: str
     time_range: str
     topics: list[str] = Field(default_factory=list)
     concepts: list[dict] = Field(default_factory=list)
+    lecture_evidence: list[dict] = Field(default_factory=list)
+    supplementary_explanation: list[dict] = Field(default_factory=list)
     technical_explanations: list[str] = Field(default_factory=list)
     examples_and_code: list[str] = Field(default_factory=list)
     visual_analysis: list[dict] = Field(default_factory=list)
@@ -172,6 +174,57 @@ class Phase10RequestPreview(BaseModel):
     prompt_template_version: str
     transcript_segment_count: int
     ocr_frame_count: int
+
+
+class Phase10BatchStatus(BaseModel):
+    """Persisted status for one prepared multimodal request batch."""
+
+    batch_index: int = Field(ge=1)
+    status: Literal["pending", "processing", "completed", "failed"]
+    frame_ids: list[str] = Field(default_factory=list)
+    retry_count: int = Field(default=0, ge=0)
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    last_attempt_at: datetime | None = None
+    error_category: str | None = None
+    error_message: str | None = None
+
+
+class Phase10ChunkStatus(BaseModel):
+    """Persisted status for one chunk and its request batches."""
+
+    chunk_id: str
+    status: Literal["pending", "processing", "completed", "partially_completed", "failed"]
+    total_batches: int = Field(default=0, ge=0)
+    successful_batches: int = Field(default=0, ge=0)
+    failed_batches: int = Field(default=0, ge=0)
+    retry_count: int = Field(default=0, ge=0)
+    batches: list[Phase10BatchStatus] = Field(default_factory=list)
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    last_attempt_at: datetime | None = None
+    error_category: str | None = None
+    error_message: str | None = None
+
+
+class Phase10AnalysisStatus(BaseModel):
+    """Overall Phase 10.5/10.6 processing status."""
+
+    video_id: str
+    status: Literal["pending", "processing", "completed", "partially_completed", "failed"]
+    total_chunks: int = Field(default=0, ge=0)
+    completed_chunks: int = Field(default=0, ge=0)
+    partially_completed_chunks: int = Field(default=0, ge=0)
+    failed_chunks: int = Field(default=0, ge=0)
+    pending_chunks: int = Field(default=0, ge=0)
+    total_batches: int = Field(default=0, ge=0)
+    successful_batches: int = Field(default=0, ge=0)
+    failed_batches: int = Field(default=0, ge=0)
+    total_api_requests: int = Field(default=0, ge=0)
+    chunks: list[Phase10ChunkStatus] = Field(default_factory=list)
+    usage: dict = Field(default_factory=dict)
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
 
 
 class OpenAIUsageMetadata(BaseModel):

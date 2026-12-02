@@ -171,6 +171,28 @@ def test_bad_request_is_permanent(openai_settings) -> None:
         service.create_text_response("hello")
 
 
+def test_multimodal_response_accepts_input_items_and_text_format(openai_settings) -> None:
+    response = SimpleNamespace(
+        id="resp_multimodal",
+        model="gpt-4.1",
+        output_text='{"schema_version":"10.5","video_id":"12da828bc60e4d8fb9c9ed54320e2b53","chunk_id":"CHUNK-000001","time_range":"00:00:00 - 00:05:00"}',
+        usage=None,
+    )
+    fake = FakeResponses(response=response)
+    service = OpenAIService(openai_settings, client=FakeClient(fake), sleep=lambda _: None)
+
+    result = service.create_multimodal_response(
+        input_items=[{
+            "role": "user",
+            "content": [{"type": "input_text", "text": "Analyze this lecture"}],
+        }],
+        text_format={"type": "json_schema", "name": "lecture_chunk_analysis", "strict": True, "schema": {}},
+    )
+
+    assert result.text.startswith('{"schema_version"')
+    assert fake.calls == 1
+
+
 def test_empty_input_is_rejected(openai_settings) -> None:
     fake = FakeResponses(response=None)
     service = OpenAIService(openai_settings, client=FakeClient(fake), sleep=lambda _: None)

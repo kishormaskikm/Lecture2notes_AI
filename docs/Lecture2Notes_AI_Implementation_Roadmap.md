@@ -123,6 +123,7 @@ Turn locally stored technical lecture videos into structured learning material u
 - Report missing images as warnings.
 - Do not embed base64 data in persistent Phase 9.1 JSON.
 
+
 **Deliverables:** Image resolver and path/security tests.
 
 ### 10.4 Multimodal request builder ✅
@@ -136,7 +137,7 @@ Turn locally stored technical lecture videos into structured learning material u
 
 **Deliverables:** Request builder and request fixtures.
 
-### 10.5 Chunk analysis
+### 10.5 Chunk analysis — **Completed**
 - Analyze chunks independently with manageable image batches.
 - Generate detailed explanations, examples, internals, visual analysis, relationships, trade-offs and best practices.
 - Distinguish lecture evidence from supplementary model explanations.
@@ -146,7 +147,7 @@ Turn locally stored technical lecture videos into structured learning material u
 
 **Deliverables:** Chunk analysis service and validated analysis artifacts.
 
-### 10.6 Resumability and cost visibility
+### 10.6 Resumability and cost visibility — **Completed**
 - Persist each successful chunk immediately.
 - Track pending, processing, completed and failed states.
 - Resume without repeating successful chunks.
@@ -396,7 +397,7 @@ Do not begin the next phase until the current phase's acceptance checklist has b
 | 8 | OCR Processing | Completed |
 | 9 | Evidence Alignment & Chunking | Completed |
 | 9.1 | AI Evidence Optimization | Completed |
-| 10 | OpenAI Multimodal Chunk-Level Analysis | **10.1/10.2/10.3/10.4 Complete; 10.5–10.7 Pending** |
+| 10 | OpenAI Multimodal Chunk-Level Analysis | **10.1/10.2/10.3/10.4/10.5/10.6 Complete; 10.7 Pending** |
 | 11 | Lecture-Level Context Synthesis | Pending |
 | 12 | Claude Context & Prompt Generation | Pending |
 | 13 | Manual Claude + Excalidraw Notes Generation | Pending |
