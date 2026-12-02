@@ -1,0 +1,188 @@
+"""Versioned Phase 10 input validation and chunk-analysis contracts."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class Phase10TranscriptSegment(BaseModel):
+    """Timestamped transcript segment from a Phase 9.1 AI input chunk."""
+
+    start: str
+    end: str
+    text: str
+
+
+class Phase10ImageReference(BaseModel):
+    """Safe local image reference from the Phase 9.1 image manifest."""
+
+    available: bool
+    relative_path: str | None = None
+
+
+class Phase10VisualEvidence(BaseModel):
+    """One visual evidence entry in a Phase 9.1 AI input chunk."""
+
+    frame_id: str
+    timestamp: str
+    ocr_text: str = ""
+    image: Phase10ImageReference
+
+
+class Phase10InputChunk(BaseModel):
+    """Validated Phase 9.1 input chunk for future Phase 10 processing."""
+
+    video_id: str
+    chunk_id: str
+    time_range: str
+    transcript: list[Phase10TranscriptSegment] = Field(default_factory=list)
+    visual_evidence: list[Phase10VisualEvidence] = Field(default_factory=list)
+
+
+class Phase10ImageManifestEntry(BaseModel):
+    """One entry in the Phase 9.1 image manifest."""
+
+    frame_id: str
+    timestamp: str
+    relative_path: str
+    available: bool
+
+
+class Phase10ImageManifest(BaseModel):
+    """Validated Phase 9.1 image manifest."""
+
+    video_id: str
+    images: list[Phase10ImageManifestEntry] = Field(default_factory=list)
+
+
+class Phase10InputValidation(BaseModel):
+    """Result of validating one Phase 9.1 package for Phase 10."""
+
+    schema_version: Literal["10.1"] = "10.1"
+    video_id: str
+    chunk_count: int = Field(ge=0)
+    total_frames: int = Field(ge=0)
+    warnings: list[str] = Field(default_factory=list)
+    chunks: list[Phase10InputChunk] = Field(default_factory=list)
+    manifest: Phase10ImageManifest
+
+
+class Phase10SourceTimestamp(BaseModel):
+    """Source traceability reference for one model finding."""
+
+    transcript_segment_ids: list[str] = Field(default_factory=list)
+    frame_ids: list[str] = Field(default_factory=list)
+    timestamp_range: str | None = None
+
+
+class Phase10ChunkAnalysis(BaseModel):
+    """Versioned logical chunk-analysis result."""
+
+    schema_version: Literal["10.0"] = "10.0"
+    video_id: str
+    chunk_id: str
+    time_range: str
+    topics: list[str] = Field(default_factory=list)
+    concepts: list[dict] = Field(default_factory=list)
+    technical_explanations: list[str] = Field(default_factory=list)
+    examples_and_code: list[str] = Field(default_factory=list)
+    visual_analysis: list[dict] = Field(default_factory=list)
+    relationships: list[dict] = Field(default_factory=list)
+    tradeoffs_and_best_practices: list[str] = Field(default_factory=list)
+    timestamps_and_sources: list[Phase10SourceTimestamp] = Field(default_factory=list)
+    uncertainties: list[str] = Field(default_factory=list)
+    revision_questions: list[str] = Field(default_factory=list)
+
+
+class Phase10ResolvedImage(BaseModel):
+    """Resolved local image metadata for one chunk frame."""
+
+    video_id: str
+    chunk_id: str
+    frame_id: str
+    frame_timestamp: str
+    resolved_local_path: str | None = None
+    relative_path: str | None = None
+    image_format: str | None = None
+    file_size_bytes: int | None = None
+    width: int | None = None
+    height: int | None = None
+    validation_status: Literal["resolved", "missing", "unsafe", "unsupported", "corrupted", "empty", "read_error"]
+    warning_code: str | None = None
+    warning_message: str | None = None
+
+
+class Phase10ChunkResolvedImages(BaseModel):
+    """Resolved image set for one validated Phase 10 chunk."""
+
+    video_id: str
+    chunk_id: str
+    time_range: str
+    images: list[Phase10ResolvedImage] = Field(default_factory=list)
+
+
+class Phase10ResolvedImageManifest(BaseModel):
+    """All resolved image outcomes for a video, grouped by chunk."""
+
+    schema_version: Literal["10.3"] = "10.3"
+    video_id: str
+    successfully_resolved: int = Field(ge=0)
+    missing: int = Field(ge=0)
+    invalid: int = Field(ge=0)
+    chunks: list[Phase10ChunkResolvedImages] = Field(default_factory=list)
+
+
+class Phase10RequestMetadata(BaseModel):
+    """Metadata for one prepared Phase 10.4 multimodal request batch."""
+
+    video_id: str
+    chunk_id: str
+    batch_index: int = Field(ge=1)
+    model: str
+    transcript_time_range: str
+    frame_ids: list[str] = Field(default_factory=list)
+    frame_timestamps: list[str] = Field(default_factory=list)
+    image_count: int = Field(ge=0)
+    image_detail: Literal["auto", "low", "high", "original"]
+    prompt_template_version: str
+
+
+class Phase10PreparedRequest(BaseModel):
+    """Serializable metadata plus SDK-compatible in-memory request input."""
+
+    metadata: Phase10RequestMetadata
+    input_items: list[dict] = Field(default_factory=list, exclude=True)
+
+
+class Phase10RequestPreview(BaseModel):
+    """Dry-run view that never exposes base64 image payloads."""
+
+    video_id: str
+    chunk_id: str
+    batch_index: int
+    model: str
+    transcript_time_range: str
+    frame_ids: list[str] = Field(default_factory=list)
+    frame_timestamps: list[str] = Field(default_factory=list)
+    image_count: int
+    image_detail: str
+    prompt_template_version: str
+    transcript_segment_count: int
+    ocr_frame_count: int
+
+
+class OpenAIUsageMetadata(BaseModel):
+    """SDK-returned usage values without invented cost or estimates."""
+
+    model: str
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    total_tokens: int | None = None
+    input_cached_tokens: int | None = None
+    output_reasoning_tokens: int | None = None
+    duration_seconds: float | None = None
+    request_id: str | None = None
+    raw_usage: dict | None = None

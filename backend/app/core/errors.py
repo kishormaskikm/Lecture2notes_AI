@@ -25,6 +25,13 @@ from app.domain.exceptions import (
     OCRProcessingError,
     EvidenceAlignmentError,
     AIEvidenceOptimizationError,
+    OpenAIAuthenticationError,
+    OpenAIRateLimitError,
+    OpenAITimeoutError,
+    OpenAITemporaryError,
+    OpenAIInvalidRequestError,
+    OpenAIServiceError,
+    ImageResolverError,
     ValidationError as DomainValidationError,
 )
 
@@ -78,6 +85,20 @@ async def _handle_domain_exception(
         status = 422
     elif isinstance(exc, AIEvidenceOptimizationError):
         status = 422
+    elif isinstance(exc, OpenAIAuthenticationError):
+        status = 401
+    elif isinstance(exc, OpenAIRateLimitError):
+        status = 429
+    elif isinstance(exc, OpenAITimeoutError):
+        status = 504
+    elif isinstance(exc, OpenAITemporaryError):
+        status = 502
+    elif isinstance(exc, OpenAIInvalidRequestError):
+        status = 422
+    elif isinstance(exc, ImageResolverError):
+        status = 422
+    elif isinstance(exc, OpenAIServiceError):
+        status = 502
     else:
         status = 400
 

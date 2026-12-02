@@ -185,6 +185,60 @@ Outputs are stored in `Lecture2Notes_Output/uploads/<video-id>/ai_input/`:
 
 A status file is stored as `Lecture2Notes_Output/uploads/<video-id>/ai_evidence_status.json`. Phase 9.1 uses no LLM/API and does not modify the original Phase 9 artifacts.
 
+### Phase 10.1 and 10.2 foundation
+
+Configure the OpenAI SDK foundation with:
+
+```env
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-4.1
+OPENAI_TIMEOUT=60
+OPENAI_MAX_RETRIES=2
+```
+
+No OpenAI request is sent by normal tests or by Phase 10.1 validation. To run the optional live smoke test:
+
+```powershell
+$env:RUN_OPENAI_INTEGRATION="1"
+$env:OPENAI_API_KEY="your-key"
+python -m pytest tests/integration/test_openai_integration_optional.py -q
+```
+
+The live test consumes API credits. Phase 10.1 validates `ai_input/ai_input_chunks.json` and `ai_input/image_manifest.json`; Phase 10.2 provides only the text-only Responses API foundation. Image resolution, multimodal request building, chunk analysis, resumability and UI integration are not implemented yet.
+
+### Phase 10.3 image resolution
+
+Phase 10.3 provides an internal resolver only; no API route or OpenAI request is added.
+
+The resolver reads Phase 9.1 `image_manifest.json` references, resolves them beneath `<video-directory>/`, verifies JPEG/PNG/WEBP files with PIL, and returns structured resolved/failed image metadata. It rejects absolute paths, traversal, escaping symbolic links and unsupported/corrupted/empty files.
+
+Run resolver tests with:
+
+```powershell
+python -m pytest tests/unit/test_phase10_image_resolver.py tests/unit/test_phase10_contract.py -q
+```
+
+Missing or invalid individual frames are reported as warnings/outcomes and do not discard usable chunk evidence.
+
+### Phase 10.4 multimodal request preparation
+
+Phase 10.4 is a dry-run-only builder; it prepares SDK-compatible Responses API content but makes no OpenAI call.
+
+Configure batching and image detail with:
+
+```env
+OPENAI_IMAGE_BATCH_SIZE=4
+OPENAI_IMAGE_DETAIL=high
+```
+
+The builder reads Phase 9.1/10.1 evidence and resolved Phase 10.3 images, associates transcript segments and OCR by timestamp/frame ID, encodes only resolved JPEG/PNG/WEBP images into in-memory data URLs, and provides metadata plus preview objects. Base64 image payloads are never written to persistent JSON and are omitted from previews.
+
+Run its tests with:
+
+```powershell
+python -m pytest tests/unit/test_openai_request_builder.py -q
+```
+
 ## Frontend
 
 ```bash

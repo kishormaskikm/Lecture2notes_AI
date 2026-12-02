@@ -99,7 +99,7 @@ Turn locally stored technical lecture videos into structured learning material u
 
 **Goal:** Analyze each optimized Phase 9.1 chunk using timestamped transcript, OCR and actual frame images.
 
-### 10.1 Inspect input contract
+### 10.1 Inspect input contract ✅
 - Inspect Phase 9.1 JSON, image manifest and actual image storage.
 - Document exact schema and safe path-resolution behavior.
 - Define versioned chunk-analysis schema.
@@ -107,7 +107,7 @@ Turn locally stored technical lecture videos into structured learning material u
 
 **Deliverables:** Input contract, schema and test fixtures.
 
-### 10.2 OpenAI service foundation
+### 10.2 OpenAI service foundation ✅
 - Add modular OpenAI client/service.
 - Load API key securely from environment configuration.
 - Make model identifier configurable.
@@ -116,7 +116,7 @@ Turn locally stored technical lecture videos into structured learning material u
 
 **Deliverables:** OpenAI service, configuration and unit tests.
 
-### 10.3 Safe image resolution
+### 10.3 Safe image resolution ✅
 - Resolve image references through the manifest.
 - Restrict resolved paths to the relevant video artifact directory.
 - Validate existence and supported image format.
@@ -125,7 +125,7 @@ Turn locally stored technical lecture videos into structured learning material u
 
 **Deliverables:** Image resolver and path/security tests.
 
-### 10.4 Multimodal request builder
+### 10.4 Multimodal request builder ✅
 - Prepare timestamped transcript and relevant consolidated OCR.
 - Load actual JPEG content for selected frames.
 - Associate each image with frame ID and timestamp in the request.
@@ -396,7 +396,7 @@ Do not begin the next phase until the current phase's acceptance checklist has b
 | 8 | OCR Processing | Completed |
 | 9 | Evidence Alignment & Chunking | Completed |
 | 9.1 | AI Evidence Optimization | Completed |
-| 10 | OpenAI Multimodal Chunk-Level Analysis |  **Next** |
+| 10 | OpenAI Multimodal Chunk-Level Analysis | **10.1/10.2/10.3/10.4 Complete; 10.5–10.7 Pending** |
 | 11 | Lecture-Level Context Synthesis | Pending |
 | 12 | Claude Context & Prompt Generation | Pending |
 | 13 | Manual Claude + Excalidraw Notes Generation | Pending |

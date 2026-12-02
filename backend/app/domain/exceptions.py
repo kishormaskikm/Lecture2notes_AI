@@ -49,3 +49,31 @@ class EvidenceAlignmentError(DomainException):
 
 class AIEvidenceOptimizationError(DomainException):
     """Raised when deterministic AI evidence optimization cannot complete."""
+
+
+class ImageResolverError(DomainException):
+    """Raised for fatal image resolver configuration or input errors."""
+
+
+class OpenAIServiceError(DomainException):
+    """Raised when the OpenAI provider foundation cannot complete safely."""
+
+
+class OpenAIAuthenticationError(OpenAIServiceError):
+    """Raised for missing or invalid OpenAI credentials."""
+
+
+class OpenAIRateLimitError(OpenAIServiceError):
+    """Raised when OpenAI rate limits a request."""
+
+
+class OpenAITimeoutError(OpenAIServiceError):
+    """Raised when an OpenAI request times out."""
+
+
+class OpenAITemporaryError(OpenAIServiceError):
+    """Raised for transient OpenAI service failures."""
+
+
+class OpenAIInvalidRequestError(OpenAIServiceError):
+    """Raised for permanent invalid request or model errors."""

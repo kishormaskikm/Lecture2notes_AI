@@ -70,6 +70,27 @@ def test_ocr_settings_override_from_env(monkeypatch: pytest.MonkeyPatch) -> None
     assert settings.tesseract_executable == "C:/OCR/tesseract.exe"
 
 
+def test_openai_settings_override_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    """OpenAI settings should come from environment variables."""
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.setenv("OPENAI_MODEL", "gpt-4.1-mini")
+    monkeypatch.setenv("OPENAI_TIMEOUT", "45")
+    monkeypatch.setenv("OPENAI_MAX_RETRIES", "3")
+    monkeypatch.setenv("OPENAI_IMAGE_BATCH_SIZE", "6")
+    monkeypatch.setenv("OPENAI_IMAGE_DETAIL", "low")
+
+    from app.core.config import get_settings
+    get_settings.cache_clear()
+
+    settings = get_settings()
+    assert settings.openai_api_key == "sk-test"
+    assert settings.openai_model == "gpt-4.1-mini"
+    assert settings.openai_timeout == 45
+    assert settings.openai_max_retries == 3
+    assert settings.openai_image_batch_size == 6
+    assert settings.openai_image_detail == "low"
+
+
 def test_has_api_key_true(monkeypatch: pytest.MonkeyPatch) -> None:
     """has_api_key should be True when the key is non-empty."""
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")

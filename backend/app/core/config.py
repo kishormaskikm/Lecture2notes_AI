@@ -96,6 +96,14 @@ class Settings(BaseSettings):
     evidence_chunk_duration_seconds: float = Field(default=300.0, gt=0)
     evidence_chunk_overlap_seconds: float = Field(default=30.0, ge=0)
 
+    # ── OpenAI foundation (Phase 10.2) ───────────────────────────────────
+    openai_api_key: str = ""
+    openai_model: str = "gpt-4.1"
+    openai_timeout: float = Field(default=60.0, gt=0)
+    openai_max_retries: int = Field(default=2, ge=0, le=5)
+    openai_image_batch_size: int = Field(default=4, ge=1, le=20)
+    openai_image_detail: Literal["auto", "low", "high", "original"] = "high"
+
     # ── External providers ───────────────────────────────────────────────
     anthropic_api_key: str = ""
     claude_model_alias: str = ""

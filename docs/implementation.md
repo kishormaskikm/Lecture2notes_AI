@@ -34,3 +34,48 @@ For each video under `Lecture2Notes_Output/uploads/<video-id>/`:
 - `GET /api/v1/jobs/{video_id}/ai-evidence`
 
 `POST` accepts `retry=true` to regenerate the AI-ready artifacts.
+
+## Phase 10.1 — OpenAI Input Contract
+
+Status: Completed
+
+- Reads the existing `ai_input/ai_input_chunks.json` and `ai_input/image_manifest.json` artifacts.
+- Validates video and chunk IDs, time ranges, transcript timestamps, visual evidence and image references.
+- Reports unavailable/unsafe images as warnings and keeps optional evidence non-fatal.
+- Defines schema version `10.1` for validation input and `10.0` for future chunk-analysis output.
+- Uses real generated Phase 9.1 artifacts for sample validation.
+
+## Phase 10.2 — OpenAI Service Foundation
+
+Status: Completed
+
+- Uses official `openai` Python SDK `>=2.32,<3` with the Responses API.
+- Configures `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_TIMEOUT` and `OPENAI_MAX_RETRIES`.
+- Provides text-only response execution, sanitized authentication/request/timeout/rate-limit errors and bounded transient retries.
+- Extracts SDK-returned model, token usage and request ID metadata without inventing costs.
+- Includes a skipped-by-default live integration test to avoid accidental API credit use.
+- Does not implement image resolution, multimodal request building, chunk analysis, persistence/resume or frontend/API analysis endpoints.
+
+## Phase 10.4 — Multimodal Request Builder
+
+Status: Completed
+
+- Builds SDK-compatible Responses API text/image input batches in memory.
+- Associates transcript segments and OCR text with frames by timestamp and frame ID.
+- Splits resolved frames into configurable chronological batches.
+- Loads actual supported image bytes and prepares official `input_image` data URLs for future execution.
+- Never persists base64 payloads or exposes them in dry-run previews.
+- Uses `OPENAI_IMAGE_BATCH_SIZE` and `OPENAI_IMAGE_DETAIL` configuration.
+- Uses versioned prompt template `10.4-v1`.
+- Does not execute an OpenAI request and does not implement chunk analysis, persistence or API/frontend integration.
+
+## Phase 10.3 — Safe Image Resolution
+
+Status: Completed
+
+- Resolves Phase 9.1 manifest frame references using `Phase10InputValidator` output.
+- Restricts access to the requested video artifact directory and rejects traversal, absolute paths and escaping symbolic links.
+- Validates readable JPEG/PNG/WEBP files, dimensions and file size without loading bytes into persistent JSON.
+- Returns structured outcomes for resolved, missing, unsafe, unsupported, corrupted, empty and read-error frames.
+- Supports whole-video and single-chunk resolution while preserving frame/timestamp/chunk associations.
+- Does not modify Phase 9.1 artifacts or frame images and does not make OpenAI calls.
