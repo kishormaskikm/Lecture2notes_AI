@@ -1,6 +1,6 @@
 # Lecture2Notes AI — Implementation Roadmap
 
-**Current progress:** Phases 1–9 completed. Phase 10 is next.
+**Current progress:** Phases 1–9 and 9.1 completed. Phase 10 is next.
 
 This is a granular implementation roadmap derived from the PRD, not the same numbering as the PRD's five broad delivery phases.
 
@@ -67,6 +67,15 @@ Turn locally stored technical lecture videos into structured learning material u
 - Persist segment data; test alignment and boundaries.
 - **Exit:** timestamp-aligned segments ready for AI analysis.
 
+### Phase 9.1 — AI Evidence Optimization ✅
+- Deterministically transform Phase 9 evidence chunks into compact AI-ready chunk JSON.
+- Preserve timestamped transcript wording and selected-frame/OCR associations.
+- Remove duplicate transcript representations and detailed OCR regions/bounding boxes from the AI-ready package.
+- Generate a safe image manifest that references local Phase 6/7 frames without base64 or absolute paths.
+- Generate a readable Markdown preview and validate missing, unsafe or unreadable evidence.
+- This phase does not use an LLM or external AI API and does not modify Phase 9 artifacts.
+- **Exit:** validated AI-ready chunk JSON, Markdown preview and image manifest prepared for Phase 10.
+
 ### Phase 10 — Claude API Integration
 - Modular Claude API service/provider; configurable model/settings.
 - Keep API keys server-side, out of frontend, logs and artifacts.
@@ -129,6 +138,7 @@ Generate comprehensive topic-based notes including:
 | 7 | Frame Deduplication & Selection | Completed |
 | 8 | OCR Processing | Completed |
 | 9 | Evidence Alignment & Chunking | Completed |
+| 9.1 | AI Evidence Optimization | Completed |
 | 10 | Claude API Integration | **Next** |
 | 11 | Segment-Level AI Analysis | Pending |
 | 12 | Whole-Lecture Note Synthesis | Pending |

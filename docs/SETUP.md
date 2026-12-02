@@ -167,6 +167,24 @@ Configure `EVIDENCE_CHUNK_DURATION_SECONDS` (default `300`) and `EVIDENCE_CHUNK_
 
 Outputs are stored in `Lecture2Notes_Output/uploads/<video-id>/evidence_chunks.json` and `evidence_chunks_preview.md`.
 
+### AI evidence optimization
+
+Prepare compact deterministic evidence packages for a future LLM:
+
+```bash
+curl -X POST "http://127.0.0.1:8000/api/v1/jobs/<video-id>/ai-evidence"
+curl -X POST "http://127.0.0.1:8000/api/v1/jobs/<video-id>/ai-evidence?retry=true"
+curl "http://127.0.0.1:8000/api/v1/jobs/<video-id>/ai-evidence"
+```
+
+Outputs are stored in `Lecture2Notes_Output/uploads/<video-id>/ai_input/`:
+
+- `ai_input_chunks.json`
+- `ai_input_preview.md`
+- `image_manifest.json`
+
+A status file is stored as `Lecture2Notes_Output/uploads/<video-id>/ai_evidence_status.json`. Phase 9.1 uses no LLM/API and does not modify the original Phase 9 artifacts.
+
 ## Frontend
 
 ```bash

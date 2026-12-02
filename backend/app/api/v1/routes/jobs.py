@@ -22,6 +22,7 @@ from app.schemas.frames import (
     OCRResult,
 )
 from app.schemas.evidence import EvidenceChunkArtifact
+from app.schemas.ai_evidence import AIInputStatus
 from app.services.video.metadata import VideoMetadataService
 from app.services.video.audio import VideoAudioService
 from app.services.video.staging import VideoUploadService
@@ -30,7 +31,7 @@ from app.services.video.frames import FrameExtractionService
 from app.services.video.frame_selection import FrameSelectionService
 from app.services.video.ocr import OCRService
 from app.services.video.evidence import EvidenceAlignmentService
-from app.services.video.evidence import EvidenceAlignmentService
+from app.services.video.ai_evidence import AIEvidenceOptimizationService
 
 logger = logging.getLogger(__name__)
 
@@ -382,6 +383,46 @@ async def get_evidence_chunks(video_id: str) -> EvidenceChunkArtifact:
             "Start them with POST /api/v1/jobs/{video_id}/evidence/chunks."
         )
     return artifact
+
+
+# ── Phase 9.1 AI evidence optimization ────────────────────────────────────
+
+@router.post(
+    "/{video_id}/ai-evidence",
+    response_model=AIInputStatus,
+    status_code=201,
+    summary="Generate deterministic LLM-ready evidence packages",
+)
+async def optimize_ai_evidence(
+    video_id: str,
+    retry: bool = False,
+) -> AIInputStatus:
+    """Prepare Phase 9 evidence for future Phase 10 LLM processing."""
+    if not _VIDEO_ID_RE.match(video_id):
+        raise NotFoundError(f"Video '{video_id}' not found.")
+    return await AIEvidenceOptimizationService(get_settings()).optimize(
+        video_id,
+        retry=retry,
+    )
+
+
+@router.get(
+    "/{video_id}/ai-evidence",
+    response_model=AIInputStatus,
+    summary="Retrieve AI evidence optimization status",
+)
+async def get_ai_evidence_status(video_id: str) -> AIInputStatus:
+    """Load the deterministic AI evidence optimization status."""
+    if not _VIDEO_ID_RE.match(video_id):
+        raise NotFoundError(f"Video '{video_id}' not found.")
+
+    status = AIEvidenceOptimizationService(get_settings()).load_status(video_id)
+    if status is None:
+        raise NotFoundError(
+            f"AI evidence artifacts not found for video '{video_id}'. "
+            "Start them with POST /api/v1/jobs/{video_id}/ai-evidence."
+        )
+    return status
 
 
 # Future: GET /{job_id}, GET /{job_id}/events, POST /{job_id}/actions

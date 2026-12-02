@@ -45,3 +45,7 @@ class OCRProcessingError(DomainException):
 
 class EvidenceAlignmentError(DomainException):
     """Raised when evidence alignment or chunk generation cannot complete."""
+
+
+class AIEvidenceOptimizationError(DomainException):
+    """Raised when deterministic AI evidence optimization cannot complete."""

@@ -24,6 +24,7 @@ from app.domain.exceptions import (
     FrameSelectionError,
     OCRProcessingError,
     EvidenceAlignmentError,
+    AIEvidenceOptimizationError,
     ValidationError as DomainValidationError,
 )
 
@@ -74,6 +75,8 @@ async def _handle_domain_exception(
     elif isinstance(exc, OCRProcessingError):
         status = 422
     elif isinstance(exc, EvidenceAlignmentError):
+        status = 422
+    elif isinstance(exc, AIEvidenceOptimizationError):
         status = 422
     else:
         status = 400

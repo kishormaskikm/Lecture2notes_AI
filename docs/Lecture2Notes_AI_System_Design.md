@@ -315,6 +315,10 @@ Before marking the job complete, validate that required files exist, Markdown/PD
 
 Do not send the full transcript and every screenshot in one request. Do not assume a single two-hour prompt will fit or produce better results.
 
+## 6.5 Phase 9.1 deterministic evidence preparation
+
+Before a future AI phase sends evidence to a provider, Phase 9.1 converts `evidence_chunks.json` into compact `ai_input/` artifacts. It preserves timestamped transcript segments, frame IDs/timestamps, consolidated OCR text and backend-resolvable relative frame paths. It excludes detailed OCR regions and bounding boxes, never embeds image base64 data, and does not call an AI provider. Image paths are resolved only inside the video-specific artifact directory. The original Phase 9 artifact remains unchanged.
+
 ## 6.2 Evidence IDs and provenance
 
 Every evidence item should have a stable ID, for example:
