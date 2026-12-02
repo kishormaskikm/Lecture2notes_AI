@@ -20,6 +20,7 @@ from app.schemas.openai_phase10 import (
 from app.services.image_resolver import Phase10ImageResolver
 from app.services.openai_input import Phase10InputValidator
 from app.services.openai_request_builder import OpenAIMultimodalRequestBuilder
+from app.services.openai_schema import normalize_strict_json_schema
 
 
 SCHEMA_VERSION = "10.5"
@@ -337,50 +338,13 @@ class OpenAIChunkAnalysisService:
         return status
 
     def _text_format(self) -> dict[str, Any]:
-        schema = Phase10ChunkAnalysis.model_json_schema()
-        self._normalize_strict_schema(schema)
+        schema = normalize_strict_json_schema(Phase10ChunkAnalysis.model_json_schema())
         return {
             "type": "json_schema",
             "name": "lecture_chunk_analysis",
             "strict": True,
             "schema": schema,
         }
-
-    @classmethod
-    def _normalize_strict_schema(cls, schema: dict[str, Any]) -> None:
-        """Normalize a Pydantic schema to the strict Structured Outputs subset."""
-        for key in ("$defs", "definitions"):
-            definitions = schema.get(key)
-            if isinstance(definitions, dict):
-                for definition in definitions.values():
-                    if isinstance(definition, dict):
-                        cls._normalize_strict_node(definition)
-        cls._normalize_strict_node(schema)
-
-    @classmethod
-    def _normalize_strict_node(cls, node: dict[str, Any]) -> None:
-        if "const" in node:
-            node["enum"] = [node.pop("const")]
-        node.pop("default", None)
-
-        properties = node.get("properties")
-        if node.get("type") == "object" and isinstance(properties, dict):
-            node["additionalProperties"] = False
-            node["required"] = list(properties)
-            for value in properties.values():
-                if isinstance(value, dict):
-                    cls._normalize_strict_node(value)
-
-        items = node.get("items")
-        if isinstance(items, dict):
-            cls._normalize_strict_node(items)
-
-        for union_key in ("anyOf", "allOf", "oneOf"):
-            variants = node.get(union_key)
-            if isinstance(variants, list):
-                for variant in variants:
-                    if isinstance(variant, dict):
-                        cls._normalize_strict_node(variant)
 
     def _parse_and_validate_result(
         self,

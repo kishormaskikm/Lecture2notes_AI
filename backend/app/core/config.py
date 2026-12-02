@@ -103,6 +103,7 @@ class Settings(BaseSettings):
     openai_max_retries: int = Field(default=2, ge=0, le=5)
     openai_image_batch_size: int = Field(default=4, ge=1, le=20)
     openai_image_detail: Literal["auto", "low", "high", "original"] = "high"
+    openai_synthesis_input_token_budget: int = Field(default=32000, gt=0)
 
     # ── External providers ───────────────────────────────────────────────
     anthropic_api_key: str = ""

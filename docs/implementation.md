@@ -110,3 +110,46 @@ Status: Completed
 - Uses persisted artifacts as the status source and preserves completed work.
 - Returns no API keys, private filesystem paths or image base64 payloads.
 - API tests mock OpenAI execution and consume no API credits.
+
+## Phase 11 — Lecture-Level Synthesis
+
+Status: Completed
+
+### Input validation and synthesis
+
+- Reads the completed Phase 9 evidence, Phase 9.1 AI-ready chunks and image manifest, and Phase 10.6 processing status, manifest and consolidated `chunk_analyses`.
+- Validates video identity, schema versions, chronological chunk ranges, chunk and frame references, and transcript timestamps against Phase 9 source evidence.
+- Blocks synthesis by default when required chunks are missing, failed, incomplete or invalid. `allow_partial=true` permits synthesis only when at least one valid chunk exists; the artifact identifies evidence gaps.
+- Sends structured chunk analyses to the configured OpenAI model using the existing client and strict structured output validation. It does not rerun Phases 9, 9.1 or 10.
+- Uses a configurable `OPENAI_SYNTHESIS_INPUT_TOKEN_BUDGET` (default `32000`) to select a single request or hierarchical synthesis. Oversized input is grouped or fragmented without silent truncation; an individual detail that cannot fit fails explicitly.
+- Separates instructor diagrams from AI-recommended improvements, retains source references, and records model, request/token usage where supplied, estimated input tokens and duration.
+- Persists schema version `11.0` and uses atomic JSON replacements. Failed generation leaves the previous valid synthesis available.
+
+### Artifacts
+
+Stored under `uploads/<video-id>/phase11_synthesis/`:
+
+- `lecture_synthesis.json` — canonical validated synthesis.
+- `synthesis_manifest.json` — generation, source, status, model and usage metadata.
+- `synthesis_status.json` — persisted job state and progress.
+- `.active.lock` — local-filesystem per-video concurrency lock.
+
+### API
+
+All endpoints are under `/api/v1/jobs/{video_id}/synthesis`:
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/preflight` | Validate source evidence and report readiness and estimated synthesis strategy. |
+| `POST` | `/` | Start synthesis; returns `202 Accepted` and a persisted job status. |
+| `GET` | `/status` | Retrieve persisted status; an abandoned processing job is reported as interrupted. |
+| `GET` | `/` | Retrieve the validated synthesis artifact. |
+| `POST` | `/regenerate` | Generate a new version from existing Phase 10 analyses. |
+
+`POST` request bodies accept `{"allow_partial": true}`; the default is `false`. A valid existing artifact must be regenerated through `/regenerate`. OpenAI is mocked in automated tests. Background work runs as an in-process asyncio task, with a persisted local lock to prevent duplicate work across processes sharing the same filesystem; it is not a distributed queue. After an interrupted job, submit a new synthesis request (or regenerate when an artifact already exists).
+
+The preflight response includes readiness, Phase 9/9.1 availability, evidence completeness, expected/usable chunks, gap and reference diagnostics, estimated tokens, configured budget, planned strategy, and any existing generation status. Start/regenerate return `202` with `job_id`, `video_id`, status, generation, current stage, source/gap lists, model, timestamps, and artifact availability. Status returns the persisted form of these fields plus request counts, token estimate, warnings and last error. Result retrieval returns `schema_version`, generation metadata, evidence completeness, source chunk IDs, usage, and structured synthesis content.
+
+Errors use the shared `{"error":{"type":"…","message":"…"}}` envelope: `404` for invalid/missing video or artifact, `409` for duplicate work or an existing synthesis that requires regeneration, `422` for invalid/incomplete input, and `401` when the OpenAI key is unavailable. Errors are sanitized and do not include local paths or credentials.
+
+Phase 11 tests cover preflight, missing/invalid evidence, partial synthesis, overlap consolidation, unique-detail retention, hierarchical synthesis, source immutability, regeneration failure, restart recovery, API status/retrieval, concurrency, and sanitized errors. The test suite does not consume live OpenAI credits.

@@ -1,6 +1,6 @@
 # Lecture2Notes AI — Implementation Roadmap
 
-**Current progress:** Phases 1–9 and 9.1 completed. Phase 10 is next.
+**Current progress:** Phases 1–11 completed. Phase 12 is next and requires separate approval.
 
 This is a granular implementation roadmap derived from the PRD, not the same numbering as the PRD's five broad delivery phases.
 
@@ -179,7 +179,7 @@ Turn locally stored technical lecture videos into structured learning material u
 
 ---
 
-## Phase 11 — Lecture-Level Synthesis
+## Phase 11 — Lecture-Level Synthesis ✅
 
 **Goal:** Combine chunk analyses into one coherent and comprehensive lecture understanding.
 
@@ -218,17 +218,32 @@ Include:
 
 ### 11.5 Validate and persist
 - Validate synthesis structure and source references.
-- Save a versioned synthesis artifact.
+- Save a versioned synthesis artifact, manifest and status under `phase11_synthesis/`.
+- Use atomic file replacement and retain the previous valid artifact if a new generation fails.
 - Allow regeneration without rerunning Phase 10.
 
+### 11.6 Backend API and execution
+- `POST /api/v1/jobs/{video_id}/synthesis/preflight` validates evidence and estimates single-request versus hierarchical synthesis.
+- `POST /api/v1/jobs/{video_id}/synthesis` starts background synthesis and returns `202 Accepted`.
+- `GET /api/v1/jobs/{video_id}/synthesis/status` returns persisted status.
+- `GET /api/v1/jobs/{video_id}/synthesis` retrieves the validated versioned artifact.
+- `POST /api/v1/jobs/{video_id}/synthesis/regenerate` creates a new generation from existing Phase 10 analyses.
+- Accept `{"allow_partial": true}` only when partial synthesis is explicitly requested; otherwise block incomplete input.
+- Use a persisted per-video lock on the shared local filesystem. Background execution is in-process; this is not a distributed job queue.
+- Configure the synthesis request budget with `OPENAI_SYNTHESIS_INPUT_TOKEN_BUDGET` (default `32000`); oversized input is handled hierarchically or rejected rather than silently truncated.
+
 ### Phase 11 acceptance checklist
-- [ ] All available chunk analyses are considered.
-- [ ] Overlap duplication is reduced without losing unique content.
-- [ ] Topic progression and relationships are coherent.
-- [ ] Original and improved diagrams are distinguished.
-- [ ] Important claims retain timestamps/frame references.
-- [ ] Missing evidence and uncertainties are disclosed.
-- [ ] Synthesis can be regenerated independently.
+- [x] All available valid chunk analyses are considered and ordered chronologically.
+- [x] Missing, failed, invalid and incomplete evidence is detected; partial synthesis is opt-in and discloses gaps.
+- [x] Overlap duplication is consolidated without losing unique technical details.
+- [x] Topic progression, concept relationships and technical details are represented in structured output.
+- [x] Original instructor diagrams and AI-recommended improvements are distinguished.
+- [x] Source references are checked against Phase 9 chunk, transcript and frame evidence.
+- [x] A validated, versioned synthesis, manifest and persisted status are generated.
+- [x] Regeneration reuses Phase 10 analyses; a failed generation preserves the previous valid artifact.
+- [x] Mocked service/API tests cover synthesis, persistence, errors, concurrency and restart recovery.
+
+**Implementation note:** Background jobs use an in-process asyncio task plus a persisted local-filesystem lock. An interrupted job is reported as failed on status retrieval and must be started again; automatic resume and distributed queueing are not implemented.
 
 ---
 
@@ -398,7 +413,7 @@ Do not begin the next phase until the current phase's acceptance checklist has b
 | 9 | Evidence Alignment & Chunking | Completed |
 | 9.1 | AI Evidence Optimization | Completed |
 | 10 | OpenAI Multimodal Chunk-Level Analysis | **10.1–10.7 Complete (backend API integration)** |
-| 11 | Lecture-Level Context Synthesis | Pending |
+| 11 | Lecture-Level Context Synthesis | Completed |
 | 12 | Claude Context & Prompt Generation | Pending |
 | 13 | Manual Claude + Excalidraw Notes Generation | Pending |
 | 14 | Final Notes & Artifact Management | Pending |
