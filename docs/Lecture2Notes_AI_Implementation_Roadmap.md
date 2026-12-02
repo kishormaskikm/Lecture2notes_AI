@@ -7,6 +7,25 @@ This is a granular implementation roadmap derived from the PRD, not the same num
 ## Project goal
 Turn locally stored technical lecture videos into structured learning material using local audio/video processing and selective AI analysis. The original video stays local; only selected transcript, OCR, and visual evidence is sent to the configured AI provider when AI analysis is implemented.
 
+**Status:** Proposed  
+**Prerequisite:** Phases 1–9.1 completed  
+**Target workflow:** OpenAI multimodal analysis → lecture synthesis → two-file Claude handoff → manual Excalidraw workflow → final artifact management.
+
+## Roadmap principles
+
+- Implement one phase at a time and validate before proceeding.
+- Do not redo or modify completed Phases 1–9.1.
+- Inspect the actual code and Phase 9.1 artifact schema before implementation.
+- Use OpenAI for lecture understanding; do not integrate Claude APIs.
+- Send actual selected frame images as image inputs, not just paths or OCR.
+- Associate transcript and images by timestamps.
+- Keep intermediate artifacts internally for resumability, but produce only two primary Claude handoff files.
+- Preserve technical depth; optimize duplication before reducing detail.
+- Keep model, image detail, batch size and handoff-size settings configurable.
+- Verify current model capabilities and pricing before selecting a model.
+
+---
+
 ## Completed phases
 
 ### Phase 1 — Backend Foundation ✅
@@ -76,54 +95,292 @@ Turn locally stored technical lecture videos into structured learning material u
 - This phase does not use an LLM or external AI API and does not modify Phase 9 artifacts.
 - **Exit:** validated AI-ready chunk JSON, Markdown preview and image manifest prepared for Phase 10.
 
-### Phase 10 — Claude API Integration
-- Modular Claude API service/provider; configurable model/settings.
-- Keep API keys server-side, out of frontend, logs and artifacts.
-- Bounded retries/backoff; handle rate limits and errors.
-- Track usage/cost where available.
-- Send only selected transcript, OCR, context and images—not the original video.
-- Add mock-provider and integration tests.
-- **Exit:** backend safely submits structured evidence and receives responses.
+## Phase 10 — OpenAI Multimodal Chunk Analysis
 
-### Phase 11 — Segment-Level AI Analysis
-Analyze each segment for topics, concepts, definitions, mechanisms, workflows, architecture, examples/use cases, selective code and explanations, visual evidence, diagram events, trade-offs, limitations, best practices, uncertainties and cross-segment context.
-- Use structured schemas; preserve source timestamps and references.
-- Distinguish lecture-derived content from supplemental explanations.
-- Persist results and retry failed segments.
-- **Exit:** structured segment analyses ready for synthesis.
+**Goal:** Analyze each optimized Phase 9.1 chunk using timestamped transcript, OCR and actual frame images.
 
-### Phase 12 — Whole-Lecture Note Synthesis
-Generate comprehensive topic-based notes including:
-- Lecture metadata and high-level summary.
-- Topic table of contents with timestamps.
-- Concepts, why/how/when, internals, workflows, architecture and failure paths.
-- Examples/use cases; important code snippets and explanations (not a full code dump).
-- Comparisons, alternatives, limitations and trade-offs.
-- Best practices, common mistakes, interview questions/answers and revision checklist.
-- Merge repeated explanations, avoid contradictions/unsupported claims, label supplemental material and persist Markdown.
-- **Exit:** complete topic-based notes in Markdown.
+### 10.1 Inspect input contract
+- Inspect Phase 9.1 JSON, image manifest and actual image storage.
+- Document exact schema and safe path-resolution behavior.
+- Define versioned chunk-analysis schema.
+- Define timestamp matching, chunk boundaries and overlap behavior.
 
-### Phase 13 — Diagram Generation
-- Create two variants where evidence permits: instructor-style recreation and improved technical diagram.
-- Generate editable Excalidraw JSON; preserve supported labels, components, relationships and flows.
-- Do not silently invent details; flag inferred/uncertain content.
-- Link diagrams to timestamps and source frames; validate JSON and test opening in Excalidraw.
-- **Exit:** valid editable diagram files.
+**Deliverables:** Input contract, schema and test fixtures.
 
-### Phase 14 — Export Generation
-- Generate Markdown, local PDF, SRT and Excalidraw exports.
-- Validate formats and output organization/naming.
-- Handle export failures independently where practical; expose output artifacts.
-- **Exit:** validated complete output package.
+### 10.2 OpenAI service foundation
+- Add modular OpenAI client/service.
+- Load API key securely from environment configuration.
+- Make model identifier configurable.
+- Add timeout, bounded retry and rate-limit handling.
+- Never expose secrets in logs or responses.
 
-### Phase 15 — Processing Dashboard & Reliability
-- Stage-level progress/status, elapsed time, errors and artifact access.
-- Retry failed stages; checkpoint state in SQLite; resume after restart.
-- Safe cancellation where practical; preserve completed stages.
-- Track artifacts, API usage/cost where available.
-- Improve secure key configuration/storage and performance/memory/storage.
-- Test interruption/recovery and large-video workflows.
-- **Exit:** monitored, retryable and resumable MVP pipeline.
+**Deliverables:** OpenAI service, configuration and unit tests.
+
+### 10.3 Safe image resolution
+- Resolve image references through the manifest.
+- Restrict resolved paths to the relevant video artifact directory.
+- Validate existence and supported image format.
+- Report missing images as warnings.
+- Do not embed base64 data in persistent Phase 9.1 JSON.
+
+**Deliverables:** Image resolver and path/security tests.
+
+### 10.4 Multimodal request builder
+- Prepare timestamped transcript and relevant consolidated OCR.
+- Load actual JPEG content for selected frames.
+- Associate each image with frame ID and timestamp in the request.
+- Group frames with corresponding transcript time ranges.
+- Support configurable image batch size and image detail.
+- Preserve readability for diagrams, code and slide text.
+- Record frame IDs included in each request.
+
+**Deliverables:** Request builder and request fixtures.
+
+### 10.5 Chunk analysis
+- Analyze chunks independently with manageable image batches.
+- Generate detailed explanations, examples, internals, visual analysis, relationships, trade-offs and best practices.
+- Distinguish lecture evidence from supplementary model explanations.
+- Preserve timestamp/frame references for important claims.
+- Validate responses against the versioned schema.
+- Handle malformed or incomplete responses.
+
+**Deliverables:** Chunk analysis service and validated analysis artifacts.
+
+### 10.6 Resumability and cost visibility
+- Persist each successful chunk immediately.
+- Track pending, processing, completed and failed states.
+- Resume without repeating successful chunks.
+- Retry only eligible failures.
+- Record model and usage/cost metadata when available.
+- Provide preflight counts of chunks, images and requests.
+- Avoid claiming exact costs when image usage is uncertain.
+
+**Deliverables:** Processing manifest, retry/resume support and usage summary.
+
+### 10.7 API and frontend integration
+- Add endpoints using existing FastAPI conventions.
+- Support start, status, retry and resume operations as appropriate.
+- Add minimal UI for starting analysis and viewing per-chunk progress.
+- Keep large image payloads and secrets out of frontend responses.
+
+**Deliverables:** API routes, minimal UI and integration tests.
+
+### Phase 10 acceptance checklist
+- [ ] Actual image content is sent to a vision-capable model.
+- [ ] Transcript, OCR and images are associated by timestamps.
+- [ ] Image batching and detail are configurable.
+- [ ] Missing images are reported without corrupting usable analysis.
+- [ ] Chunk results validate against a versioned schema.
+- [ ] Successful chunks are persisted and reused.
+- [ ] Retry/resume works.
+- [ ] Original video is never uploaded.
+- [ ] Phases 1–9.1 artifacts remain unchanged.
+
+---
+
+## Phase 11 — Lecture-Level Synthesis
+
+**Goal:** Combine chunk analyses into one coherent and comprehensive lecture understanding.
+
+### 11.1 Gather and validate
+- Load chunk analyses in chronological order.
+- Identify missing/failed chunks.
+- Verify video identity and schema versions.
+- Report incomplete evidence before synthesis.
+
+### 11.2 Consolidate concepts
+- Merge repeated concepts caused by overlap without losing unique details.
+- Preserve instructor explanations, examples and technical nuance.
+- Normalize terminology without changing meaning.
+- Build topic hierarchy and concept dependencies.
+- Keep uncertainty and contradictions visible.
+
+### 11.3 Consolidate visual knowledge
+- Inventory instructor diagrams and visual explanations.
+- Preserve frame IDs and timestamps.
+- Identify diagrams to recreate faithfully.
+- Recommend improved diagrams only where they add clarity.
+- Label original and improved diagrams distinctly.
+
+### 11.4 Generate lecture synthesis
+Include:
+- Lecture overview and ordered topic outline.
+- Very detailed concept explanations and technical internals.
+- Examples, code and commands.
+- Architecture and data-flow explanations.
+- Concept relationships.
+- Original diagram inventory and recommended improved diagrams.
+- Use cases, trade-offs, limitations and best practices.
+- Interview/revision material as supplementary study aids.
+- Timestamp/frame source index.
+- Uncertainties and evidence gaps.
+
+### 11.5 Validate and persist
+- Validate synthesis structure and source references.
+- Save a versioned synthesis artifact.
+- Allow regeneration without rerunning Phase 10.
+
+### Phase 11 acceptance checklist
+- [ ] All available chunk analyses are considered.
+- [ ] Overlap duplication is reduced without losing unique content.
+- [ ] Topic progression and relationships are coherent.
+- [ ] Original and improved diagrams are distinguished.
+- [ ] Important claims retain timestamps/frame references.
+- [ ] Missing evidence and uncertainties are disclosed.
+- [ ] Synthesis can be regenerated independently.
+
+---
+
+## Phase 12 — Two-File Claude Handoff
+
+**Goal:** Produce a compact, detailed handoff for manual use with free Claude.
+
+### 12.1 Handoff structure
+
+Create exactly two primary files:
+
+```text
+claude_handoff/
+├── lecture_context.md
+└── claude_prompt.md
+```
+
+Intermediate JSON, manifests and logs remain internal and are not required Claude uploads.
+
+### 12.2 Generate `lecture_context.md`
+Include:
+- Lecture overview and topic hierarchy.
+- Very detailed explanations and internals.
+- Examples, code and commands.
+- Instructor diagram descriptions with timestamps/frame IDs.
+- Improved diagram recommendations, clearly labelled.
+- Component relationships and architecture/data flows.
+- Use cases, trade-offs, limitations and best practices.
+- Takeaways and revision/interview questions.
+- Source traceability and uncertainty notes.
+
+Remove repeated explanations, filler and duplicated chunk content. Do not remove essential technical detail merely to meet a size target.
+
+### 12.3 Generate `claude_prompt.md`
+Generate lecture-specific instructions telling Claude to:
+- Treat `lecture_context.md` as the primary source.
+- Produce comprehensive technical study notes, not a shallow summary.
+- Recreate instructor diagrams faithfully.
+- Create improved diagrams where useful and label them as improvements.
+- Use the Excalidraw connector for editable diagrams.
+- Place diagrams near the concepts they explain.
+- Preserve labels, relationships, sequence and data flow.
+- Include timestamps/source references where useful.
+- Avoid inventing lecture content.
+- Distinguish supplementary explanations from instructor material.
+- Avoid duplication and unnecessary decorative diagrams.
+
+### 12.4 Context-size management
+- Configure a target size/budget for the combined package.
+- Show character counts and approximate token counts per file and combined.
+- Label token counts as estimates, not exact Claude token counts.
+- Optimize duplication and low-value wording before reducing detail.
+- Never silently truncate important content.
+- If over target, report the excess and offer safe optimization.
+- Keep the default handoff to two files.
+
+### 12.5 Preview and regeneration
+- Provide previews of both files.
+- Allow regeneration after synthesis or prompt-template changes without rerunning Phase 10.
+- Keep package version/generation metadata internally.
+
+### Phase 12 acceptance checklist
+- [ ] Exactly two primary handoff files are generated.
+- [ ] Context is comprehensive and technically detailed.
+- [ ] Original and improved diagrams are distinguished.
+- [ ] Prompt is tailored to the lecture and instructs Excalidraw usage.
+- [ ] Source references and uncertainty notes are retained.
+- [ ] Package size and approximate token count are shown.
+- [ ] No important content is silently truncated.
+
+---
+
+## Phase 13 — Manual Claude + Excalidraw Workflow
+
+**Goal:** Make the manual handoff repeatable without Claude API integration.
+
+### 13.1 Instructions
+- Explain how to open Claude.
+- Explain how to provide `lecture_context.md`.
+- Explain how to paste/use `claude_prompt.md`.
+- Remind the user to enable the Excalidraw connector if available in their Claude environment.
+- Explain that connector access and usage limits depend on their Claude account/environment.
+
+### 13.2 Review checklist
+Help the user verify:
+- Major lecture topics are covered.
+- Technical explanations are detailed.
+- Instructor diagrams are faithfully represented.
+- Improved diagrams are differentiated.
+- Code, examples and relationships are accurate.
+- Unsupported details are not presented as lecture facts.
+- Notes are readable and diagrams editable.
+
+### Phase 13 acceptance checklist
+- [ ] Manual workflow instructions are available.
+- [ ] No Claude API key or backend integration is required.
+- [ ] No browser or connector automation is attempted.
+- [ ] User can complete handoff with the two files.
+
+---
+
+## Phase 14 — Final Artifact Management and Export
+
+**Goal:** Organize final notes and editable diagrams the user chooses to bring into the application.
+
+### 14.1 Final artifact organization
+- Define a per-video destination for final artifacts.
+- Support Markdown notes and Excalidraw JSON where supplied.
+- Validate file types and safe paths.
+- Preserve source evidence and analysis artifacts.
+- Keep original and improved diagrams distinguishable where practical.
+
+### 14.2 Export
+- Support PDF export of application-managed Markdown notes if compatible with existing architecture.
+- Preserve editable Excalidraw JSON as a first-class artifact.
+- Do not make flattened images the only retained diagram format.
+- Report missing or unsupported files clearly.
+
+### Phase 14 acceptance checklist
+- [ ] Final artifacts can be organized by video.
+- [ ] Markdown notes and Excalidraw JSON remain accessible.
+- [ ] Source evidence is unchanged.
+- [ ] Supported PDF export works.
+- [ ] Editable diagram source is preserved.
+
+---
+
+## Cross-phase quality gates
+
+Apply throughout Phases 10–14:
+
+1. **Traceability:** Important content can be traced to transcript timestamps, chunk IDs and/or frame IDs.
+2. **Evidence separation:** Instructor material is distinguishable from model-added explanations and recommendations.
+3. **No silent loss:** Missing chunks, images, OCR or failed requests are visible.
+4. **Resumability:** Completed work is reused when a later step fails.
+5. **Cost awareness:** Model, image detail, batch size and usage are visible/configurable.
+6. **Local-first:** Original video and unrelated local files are never sent to OpenAI.
+7. **Immutability:** Completed Phases 1–9.1 artifacts are not overwritten.
+8. **Security:** API keys and filesystem paths are handled safely.
+9. **Testing:** Success and failure paths are covered.
+10. **Documentation:** Update implementation status and architecture documents after each phase.
+
+## Recommended implementation order
+
+1. Phase 10.1–10.4: Input contract, OpenAI foundation, image resolver and multimodal request builder.
+2. Phase 10.5–10.7: Chunk analysis, persistence/resume, API and minimal UI.
+3. Validate Phase 10 on one already processed lecture.
+4. Phase 11: Lecture-level synthesis.
+5. Phase 12: Two-file handoff and size reporting.
+6. Phase 13: Manual Claude workflow instructions.
+7. Phase 14: Final artifact organization and export.
+
+Do not begin the next phase until the current phase's acceptance checklist has been reviewed and its outputs validated.
 
 ## Phase tracker
 
@@ -139,12 +396,11 @@ Generate comprehensive topic-based notes including:
 | 8 | OCR Processing | Completed |
 | 9 | Evidence Alignment & Chunking | Completed |
 | 9.1 | AI Evidence Optimization | Completed |
-| 10 | Claude API Integration | **Next** |
-| 11 | Segment-Level AI Analysis | Pending |
-| 12 | Whole-Lecture Note Synthesis | Pending |
-| 13 | Diagram Generation | Pending |
-| 14 | Export Generation | Pending |
-| 15 | Processing Dashboard & Reliability | Pending |
+| 10 | OpenAI Multimodal Chunk-Level Analysis |  **Next** |
+| 11 | Lecture-Level Context Synthesis | Pending |
+| 12 | Claude Context & Prompt Generation | Pending |
+| 13 | Manual Claude + Excalidraw Notes Generation | Pending |
+| 14 | Final Notes & Artifact Management | Pending |
 
 ## Recommended workflow for every phase
 1. Refer to the PRD and System Design documents inside `/docs`.
@@ -155,12 +411,3 @@ Generate comprehensive topic-based notes including:
 6. Run tests and manually verify.
 7. Review edge cases and implementation.
 8. Commit changes before moving to the next phase.
-
-## Mapping to the PRD's broad delivery phases
-- **PRD Phase 0 — Technical spike:** validate approach with a short sample incrementally during implementation/testing.
-- **PRD Phase 1 — Reliable local extraction:** granular Phases 1–9.
-- **PRD Phase 2 — AI analysis and learning notes:** granular Phases 10–12.
-- **PRD Phase 3 — Diagrams and export:** granular Phases 13–14.
-- **PRD Phase 4 — Reliability and polish:** granular Phase 15.
-
-Later enhancements (diagram evolution timeline, advanced manual frame selection, batch processing, transcript editing and desktop packaging) are intentionally excluded from these MVP phases.
