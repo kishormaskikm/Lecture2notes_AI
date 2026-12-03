@@ -1,6 +1,6 @@
 # Lecture2Notes AI — Implementation Roadmap
 
-**Current progress:** Phases 1–11 completed. Phase 12 is next and requires separate approval.
+**Current progress:** Phases 1–12 completed. Phase 13 remains a manual workflow.
 
 This is a granular implementation roadmap derived from the PRD, not the same numbering as the PRD's five broad delivery phases.
 
@@ -247,7 +247,7 @@ Include:
 
 ---
 
-## Phase 12 — Two-File Claude Handoff
+## Phase 12 — Two-File Claude Handoff ✅
 
 **Goal:** Produce a compact, detailed handoff for manual use with free Claude.
 
@@ -292,27 +292,52 @@ Generate lecture-specific instructions telling Claude to:
 - Avoid duplication and unnecessary decorative diagrams.
 
 ### 12.4 Context-size management
-- Configure a target size/budget for the combined package.
-- Show character counts and approximate token counts per file and combined.
+- Show character counts, UTF-8 byte counts and approximate token counts per file and combined.
 - Label token counts as estimates, not exact Claude token counts.
-- Optimize duplication and low-value wording before reducing detail.
-- Never silently truncate important content.
-- If over target, report the excess and offer safe optimization.
-- Keep the default handoff to two files.
+- Do not impose an arbitrary size limit or silently truncate content.
+- Preserve technical detail; Phase 11 has already consolidated source material.
+- Keep exactly two primary Claude handoff Markdown files.
 
 ### 12.5 Preview and regeneration
-- Provide previews of both files.
-- Allow regeneration after synthesis or prompt-template changes without rerunning Phase 10.
-- Keep package version/generation metadata internally.
+- Retrieve both generated Markdown files through backend endpoints.
+- Regenerate both files from the existing Phase 11 artifact without rerunning Phases 9–11.
+- Persist internal generation status and file-size metadata; do not make metadata a third primary handoff document.
+- Stage both files before replacing either and restore prior files if pair replacement fails.
+
+### 12.6 Backend API and artifacts
+
+Generated files live under `uploads/<video-id>/claude_handoff/`:
+
+```text
+claude_handoff/
+├── lecture_context.md
+├── claude_prompt.md
+└── handoff_status.json  # internal status/size metadata, not a Claude handoff file
+```
+
+All routes are under `/api/v1/jobs/{video_id}/claude-handoff`:
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/preflight` | Check valid Phase 11 synthesis readiness. |
+| `POST` | `/generate` | Generate the two Markdown files. |
+| `GET` | `/status` | Retrieve status and per-file/combined size metadata. |
+| `GET` | `/context` | Retrieve `lecture_context.md`. |
+| `GET` | `/prompt` | Retrieve `claude_prompt.md`. |
+| `POST` | `/regenerate` | Regenerate both files using the current Phase 11 synthesis. |
+
+The renderer is deterministic; it makes no AI calls. Approximate tokens use `ceil(characters / 4)` and are labelled estimates. A missing or invalid Phase 11 artifact blocks generation with an error explaining that Phase 11 must be completed first.
 
 ### Phase 12 acceptance checklist
-- [ ] Exactly two primary handoff files are generated.
-- [ ] Context is comprehensive and technically detailed.
-- [ ] Original and improved diagrams are distinguished.
-- [ ] Prompt is tailored to the lecture and instructs Excalidraw usage.
-- [ ] Source references and uncertainty notes are retained.
-- [ ] Package size and approximate token count are shown.
-- [ ] No important content is silently truncated.
+- [x] Exactly two primary handoff Markdown files are generated.
+- [x] Context renders all structured Phase 11 knowledge fields, including technical detail, usage metadata and evidence gaps.
+- [x] Original instructor diagrams and AI-recommended diagrams are clearly distinguished.
+- [x] Prompt is lecture-specific and instructs faithful Excalidraw recreation/editable diagrams.
+- [x] Source chunk IDs, timestamps, frame IDs and uncertainty notes are retained.
+- [x] Per-file and combined character, byte and approximate token counts are available.
+- [x] No configured size cap or silent truncation is used.
+- [x] Regeneration reuses the Phase 11 artifact and preserves old files if replacement fails.
+- [x] Mocked/deterministic tests cover generation, API retrieval, validation, size counts and failure rollback.
 
 ---
 
@@ -414,7 +439,7 @@ Do not begin the next phase until the current phase's acceptance checklist has b
 | 9.1 | AI Evidence Optimization | Completed |
 | 10 | OpenAI Multimodal Chunk-Level Analysis | **10.1–10.7 Complete (backend API integration)** |
 | 11 | Lecture-Level Context Synthesis | Completed |
-| 12 | Claude Context & Prompt Generation | Pending |
+| 12 | Claude Context & Prompt Generation | Completed |
 | 13 | Manual Claude + Excalidraw Notes Generation | Pending |
 | 14 | Final Notes & Artifact Management | Pending |
 

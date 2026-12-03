@@ -153,3 +153,33 @@ The preflight response includes readiness, Phase 9/9.1 availability, evidence co
 Errors use the shared `{"error":{"type":"…","message":"…"}}` envelope: `404` for invalid/missing video or artifact, `409` for duplicate work or an existing synthesis that requires regeneration, `422` for invalid/incomplete input, and `401` when the OpenAI key is unavailable. Errors are sanitized and do not include local paths or credentials.
 
 Phase 11 tests cover preflight, missing/invalid evidence, partial synthesis, overlap consolidation, unique-detail retention, hierarchical synthesis, source immutability, regeneration failure, restart recovery, API status/retrieval, concurrency, and sanitized errors. The test suite does not consume live OpenAI credits.
+
+## Phase 12 — Two-File Claude Handoff
+
+Status: Completed
+
+- Validates and loads the persisted `phase11_synthesis/lecture_synthesis.json` through the Phase 11 artifact loader. Missing or invalid synthesis returns a clear error directing the user to complete Phase 11.
+- Deterministically renders the synthesis into exactly two primary Markdown files under `uploads/<video-id>/claude_handoff/`:
+  - `lecture_context.md` — overview, hierarchy, detailed concepts, mechanisms, examples/code, architecture/data flows, relationships, original diagrams with sources, AI-recommended diagrams, use cases, trade-offs, practices, takeaways, Q&A, revision questions, source index, uncertainties/gaps, and synthesis usage metadata.
+  - `claude_prompt.md` — lecture-specific topic/concept and diagram inventory plus source, study-note, evidence-separation, faithful-diagram and Excalidraw connector instructions.
+- Preserves chunk IDs, timestamps and frame IDs in source citations. Clearly marks supplementary AI material and recommended diagrams.
+- Makes no Claude or OpenAI calls and does not rerun Phases 9–11. The two file contents are built and checked for non-empty output before replacement. If either replacement fails, previous file bytes are restored.
+- Stores internal generation status in `handoff_status.json`; it is not a third handoff document. A local per-video lock prevents concurrent generation on a shared filesystem.
+- Reports character count, UTF-8 byte count and approximate token count for each Markdown file and combined. Approximate tokens use `ceil(character_count / 4)`; no file-size cap or truncation is applied.
+
+### API
+
+All endpoints are under `/api/v1/jobs/{video_id}/claude-handoff`:
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/preflight` | Report valid Phase 11 synthesis availability and existing handoff status. |
+| `POST` | `/generate` | Generate or replace both Markdown files from the existing synthesis. |
+| `GET` | `/status` | Retrieve generation state and file/combined size metadata. |
+| `GET` | `/context` | Retrieve `lecture_context.md` as `text/markdown`. |
+| `GET` | `/prompt` | Retrieve `claude_prompt.md` as `text/markdown`. |
+| `POST` | `/regenerate` | Regenerate both files from the current Phase 11 synthesis. |
+
+Generation is synchronous and deterministic. `POST /generate` and `/regenerate` return status metadata, including `generation`, `source_synthesis_generation`, `files` and `size_summary`. Approximate token counts are explicitly estimates, not Claude tokenizer results. The prompt directs the user to upload/use the context and manually enable the Excalidraw connector; the application does not operate Claude or the connector.
+
+Automated tests use a schema-valid Phase 11 sample and do not call any AI provider. They cover rendering and section preservation, citations/diagram classification, size estimates, missing/invalid synthesis, regeneration without changing source artifacts, rollback when the second Markdown replacement fails, and API retrieval/status.
