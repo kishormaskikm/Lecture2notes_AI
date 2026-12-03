@@ -351,7 +351,13 @@ class Phase11SynthesisService:
             status.last_error = "Synthesis was interrupted before completion."
             status.updated_at = self._now()
             status.completed_at = status.updated_at
-            self._save_status(status)
+            try:
+                self._save_status(status)
+            except OSError:
+                logger.exception(
+                    "Could not persist interrupted Phase 11 status for video %s",
+                    video_id,
+                )
             raise
         except DomainException as exc:
             status.status = "failed"
@@ -1178,7 +1184,14 @@ class Phase11SynthesisService:
                 json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
             )
-            temp_path.replace(path)
+            for attempt in range(5):
+                try:
+                    temp_path.replace(path)
+                    break
+                except PermissionError:
+                    if attempt == 4:
+                        raise
+                    time.sleep(0.05 * (2**attempt))
         finally:
             try:
                 temp_path.unlink()

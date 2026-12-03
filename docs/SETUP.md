@@ -24,6 +24,13 @@ pytest
 The API listens on **http://127.0.0.1:8000** by default.  
 Interactive API docs: http://127.0.0.1:8000/docs (development mode only).
 
+The development runner intentionally disables Uvicorn auto-reload. Some API
+operations, including Phase 11 synthesis, run as in-process background jobs;
+reloading or shutting down the server while one is active cancels that job.
+Restart the API manually after backend code changes. Ctrl+C is ignored while a
+Phase 11 synthesis is active so the in-process job can finish; stop the server
+after the job reaches a terminal status.
+
 ### Video upload
 
 Send one `multipart/form-data` file field named `file` to `POST /api/v1/jobs`. Supported containers are MP4, M4V, MOV, 3GP/3G2, MKV, WebM, AVI, WMV/ASF, FLV, MPEG, and MPEG transport stream (`.ts`, `.mts`, `.m2ts`). The backend streams the upload to local storage, checks the extension and container signature, and atomically stages it in a generated video-ID directory.

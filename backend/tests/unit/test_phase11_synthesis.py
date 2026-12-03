@@ -306,3 +306,29 @@ async def test_hierarchical_synthesis_keeps_all_chunk_details(
 
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_write_json_retries_transient_windows_replace_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    destination = tmp_path / "synthesis_status.json"
+    destination.write_text('{"status":"processing"}\n', encoding="utf-8")
+    original_replace = Path.replace
+    replace_calls = 0
+
+    def replace_once_after_lock(self: Path, target: Path) -> Path:
+        nonlocal replace_calls
+        replace_calls += 1
+        if replace_calls == 1:
+            raise PermissionError("The destination is temporarily locked.")
+        return original_replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", replace_once_after_lock)
+    monkeypatch.setattr("app.services.phase11_synthesis.time.sleep", lambda _: None)
+
+    Phase11SynthesisService._write_json(destination, {"status": "failed"})
+
+    assert replace_calls == 2
+    assert json.loads(destination.read_text(encoding="utf-8")) == {"status": "failed"}
+    assert list(tmp_path.glob(".*.tmp")) == []
