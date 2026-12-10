@@ -1,15 +1,15 @@
 # Lecture2Notes AI — Implementation Roadmap
 
-**Current progress:** Phases 1–12 completed. Phase 13 remains a manual workflow.
+**Current progress:** Phases 1–9.1 completed; optimized simplified Phase 10 is implemented. Historical chunk analysis, Phase 11 synthesis, and the original Phase 12 renderer remain in the repository but are bypassed by the default workflow.
 
 This is a granular implementation roadmap derived from the PRD, not the same numbering as the PRD's five broad delivery phases.
 
 ## Project goal
 Turn locally stored technical lecture videos into structured learning material using local audio/video processing and selective AI analysis. The original video stays local; only selected transcript, OCR, and visual evidence is sent to the configured AI provider when AI analysis is implemented.
 
-**Status:** Proposed  
+**Status:** Optimized simplified backend handoff implemented; manual follow-on workflow remains.
 **Prerequisite:** Phases 1–9.1 completed  
-**Target workflow:** OpenAI multimodal analysis → lecture synthesis → two-file Claude handoff → manual Excalidraw workflow → final artifact management.
+**Default workflow:** Phase 9.1 evidence → one complete OpenAI multimodal analysis with actual selected images → classified, deduplicated textual context → text-only Claude handoff → manual Excalidraw workflow.
 
 ## Roadmap principles
 
@@ -19,9 +19,10 @@ Turn locally stored technical lecture videos into structured learning material u
 - Use OpenAI for lecture understanding; do not integrate Claude APIs.
 - Send actual selected frame images as image inputs, not just paths or OCR.
 - Associate transcript and images by timestamps.
-- Keep intermediate artifacts internally for resumability, but produce only two primary Claude handoff files.
+- Keep Phase 9.1 source artifacts unchanged. The optimized default produces two primary Claude handoff files and internal status metadata; source images remain in Phase 9.1 storage.
 - Preserve technical depth; optimize duplication before reducing detail.
-- Keep model, image detail, batch size and handoff-size settings configurable.
+- Keep model, image detail and the full-lecture request budget configurable.
+- For the simplified default workflow, block over-budget lectures rather than splitting or truncating evidence.
 - Verify current model capabilities and pricing before selecting a model.
 
 ---
@@ -47,7 +48,7 @@ Turn locally stored technical lecture videos into structured learning material u
 - No original-video modification or compression.
 - Store extraction metadata; handle missing audio and failures.
 
-## Remaining phases
+## Detailed phase history
 
 ### Phase 5 — Audio Transcription (faster-whisper) ✅
 - Integrate faster-whisper locally; detect GPU and use it where supported, with CPU fallback.
@@ -95,9 +96,66 @@ Turn locally stored technical lecture videos into structured learning material u
 - This phase does not use an LLM or external AI API and does not modify Phase 9 artifacts.
 - **Exit:** validated AI-ready chunk JSON, Markdown preview and image manifest prepared for Phase 10.
 
-## Phase 10 — OpenAI Multimodal Chunk Analysis
+## Simplified Phase 10 — Optimized Direct Lecture Analysis and Text-Only Claude Handoff ✅
 
-**Goal:** Analyze each optimized Phase 9.1 chunk using timestamped transcript, OCR and actual frame images.
+**Status:** Implemented and used by the default `claude-handoff` API. This is an optimization of existing Phase 10, not a new phase or pipeline.
+
+**Goal:** Read Phase 9.1 directly, make exactly one chronological OpenAI Responses API request with the complete transcript/OCR and actual selected frames, then produce compact, evidence-classified text for Claude. No chunk-analysis artifacts, second LLM call, lecture synthesis or Claude API is required.
+
+```text
+Phase 9.1 ai_input_chunks.json + image_manifest.json + selected frame files
+    → one OpenAI multimodal request with actual image bytes
+    → explained / mentioned / supplementary classification
+    → structured visual-to-text descriptions + deterministic deduplication
+    → claude_handoff/lecture_context.md
+      claude_handoff/claude_prompt.md
+      claude_handoff/handoff_status.json
+    → manual Claude Web + Excalidraw
+```
+
+### Input, request and size
+- Reuse the Phase 10.1 validator, safe image resolver, chronological multimodal request builder, configured Responses API client and existing model/image-detail settings.
+- Validate the Phase 9.1 preview, chunk JSON, image manifest and actual selected files. Preflight reports transcript/OCR character counts, source/resolved image counts, estimated OpenAI input size and the configured budget without calling OpenAI.
+- Deduplicate overlap transcript segments and frames while preserving chunk IDs/timestamps. The single request contains complete timestamped transcript/OCR and actual selected image bytes; it never sends the original video or local paths.
+- `OPENAI_LECTURE_INPUT_TOKEN_BUDGET` defaults to `64000`. The estimate covers prompt/schema text and image-detail cost with a safety margin; it is not the provider tokenizer or exact model context limit. Over-budget requests fail before OpenAI without truncating, dropping images or splitting the lecture.
+
+### Classification and visual understanding
+- Classify every topic and concept as `explained`, `mentioned` or `supplementary`. Transcript and instructor teaching take priority over OCR/slide headings; uncertain evidence is not promoted to an explanation.
+- Preserve technical detail and examples for explained topics. Keep mentioned topics brief. Label supplementary clarification as AI-generated and keep it minimal.
+- OpenAI describes meaningful slides, diagrams, code, tables and UI as structured text: visible content, layout, relationships/flow, instructional value, uncertainty, source frames and timestamps.
+- Consolidate repeated visuals using model duplicate references and deterministic exact-content deduplication. Retain unique labels/details and authoritative Phase 9.1 timestamps. Do not copy raw OCR inventories into the final context.
+- Render chronology, explained concepts, mentioned topics, visual descriptions, demonstrated examples, supported relationships, minimal supplementary notes, uncertainties and a source index. Repeated content is removed deterministically after response validation.
+
+### Output, metrics and regeneration
+- Generate exactly `lecture_context.md`, `claude_prompt.md` and internal `handoff_status.json`. Do not create a default `images/` directory or copy source frames; the textual descriptions and frame/timestamp references are the Claude visual handoff.
+- Aim for 2,000–3,500 context words when evidence supports it. This is measured, not enforced: short lectures may be shorter and important content is never truncated or padded.
+- Status retains actual OpenAI usage and reports context word/character counts, an approximate Claude text-token estimate (`ceil(characters / 4)`), source/analyzed/retained image-description counts, duplicate consolidations, evidence classification counts and optimization flags. Claude estimates remain separate from actual OpenAI token usage.
+- Stage and validate both Markdown files and status before replacing the output. Failed generation preserves the previous valid handoff. Existing Phase 12 output is archived under `claude_handoff_legacy_phase12_<id>/` when replaced.
+- Regenerate directly from current Phase 9.1 evidence; do not rerun Phases 1–9.1. Frontend remains unchanged and normal automated tests mock OpenAI.
+
+### API and manual test
+The existing `/api/v1/jobs/{video_id}/claude-handoff` endpoints are unchanged:
+preflight, generate, status, context, prompt and regenerate. Run preflight
+first; then generate (or regenerate an existing handoff), inspect status/context/
+prompt, and manually upload the two Markdown files to Claude. Preflight makes no
+provider request.
+
+### Simplified Phase 10 acceptance checklist
+- [x] Complete Phase 9.1 lecture evidence is the direct source.
+- [x] Exactly one chronological OpenAI multimodal request includes the actual selected images.
+- [x] No chunk-analysis, second compression call or separate synthesis stage is required.
+- [x] Exactly two primary Markdown files and internal status are generated; no images are attached to the Claude handoff.
+- [x] Topics/concepts are evidence-classified and meaningful visual information is converted to text.
+- [x] Duplicate explanations/visuals are consolidated while unique details remain traceable.
+- [x] Timestamps, frame IDs and chunk references are preserved without internal paths or repeated raw OCR.
+- [x] Context size and separate OpenAI/Claude token metrics are recorded without silent truncation.
+- [x] Request-size preflight blocks oversized input without splitting or truncating.
+- [x] Regeneration uses Phase 9.1 only and failure preserves the previous valid handoff.
+- [x] Mocked service/API tests cover success, failure, image handling, and persistence.
+
+## Historical Phase 10 — OpenAI Multimodal Chunk Analysis (bypassed by the simplified default)
+
+**Historical goal:** Analyze optimized Phase 9.1 chunks independently using timestamped transcript, OCR and actual frame images. The validator, safe resolver, multimodal request builder and configured OpenAI client remain reused by simplified Phase 10; the chunk-analysis pipeline and its artifacts are not part of the default handoff.
 
 ### 10.1 Inspect input contract ✅
 - Inspect Phase 9.1 JSON, image manifest and actual image storage.
@@ -137,7 +195,7 @@ Turn locally stored technical lecture videos into structured learning material u
 
 **Deliverables:** Request builder and request fixtures.
 
-### 10.5 Chunk analysis — **Completed**
+### Historical 10.5 Chunk analysis — **Completed; bypassed by default**
 - Analyze chunks independently with manageable image batches.
 - Generate detailed explanations, examples, internals, visual analysis, relationships, trade-offs and best practices.
 - Distinguish lecture evidence from supplementary model explanations.
@@ -147,7 +205,7 @@ Turn locally stored technical lecture videos into structured learning material u
 
 **Deliverables:** Chunk analysis service and validated analysis artifacts.
 
-### 10.6 Resumability and cost visibility — **Completed**
+### Historical 10.6 Resumability and cost visibility — **Completed; bypassed by default**
 - Persist each successful chunk immediately.
 - Track pending, processing, completed and failed states.
 - Resume without repeating successful chunks.
@@ -158,7 +216,7 @@ Turn locally stored technical lecture videos into structured learning material u
 
 **Deliverables:** Processing manifest, retry/resume support and usage summary.
 
-### 10.7 Backend API integration ✅
+### Historical 10.7 Backend API integration ✅ (not used by the default handoff)
 - Expose preflight, start, status, chunk status, retry, resume, usage and chunk retrieval endpoints.
 - Reuse the existing resumable `OpenAIChunkAnalysisService`.
 - Keep large image payloads and secrets out of API responses.
@@ -166,22 +224,22 @@ Turn locally stored technical lecture videos into structured learning material u
 
 **Deliverables:** Backend API routes and mocked integration tests.
 
-### Phase 10 acceptance checklist
-- [ ] Actual image content is sent to a vision-capable model.
-- [ ] Transcript, OCR and images are associated by timestamps.
-- [ ] Image batching and detail are configurable.
-- [ ] Missing images are reported without corrupting usable analysis.
-- [ ] Chunk results validate against a versioned schema.
-- [ ] Successful chunks are persisted and reused.
-- [ ] Retry/resume works.
-- [ ] Original video is never uploaded.
-- [ ] Phases 1–9.1 artifacts remain unchanged.
+### Historical chunk-pipeline acceptance checklist
+- [x] Actual image content is sent to a vision-capable model.
+- [x] Transcript, OCR and images are associated by timestamps.
+- [x] Image batching and detail are configurable.
+- [x] Missing images are reported without corrupting usable analysis.
+- [x] Chunk results validate against a versioned schema.
+- [x] Successful chunks are persisted and reused.
+- [x] Retry/resume works.
+- [x] Original video is never uploaded.
+- [x] Phases 1–9.1 artifacts remain unchanged.
 
 ---
 
-## Phase 11 — Lecture-Level Synthesis ✅
+## Historical Phase 11 — Lecture-Level Synthesis ✅ (deprecated/bypassed by default)
 
-**Goal:** Combine chunk analyses into one coherent and comprehensive lecture understanding.
+**Historical goal:** Combine chunk analyses into one coherent and comprehensive lecture understanding. The simplified default handoff no longer consumes this synthesis or requires these routes/artifacts. The implementation and previously generated artifacts are retained for history.
 
 ### 11.1 Gather and validate
 - Load chunk analyses in chronological order.
@@ -247,9 +305,9 @@ Include:
 
 ---
 
-## Phase 12 — Two-File Claude Handoff ✅
+## Historical Phase 12 — Two-File Claude Handoff ✅ (deprecated/bypassed by default)
 
-**Goal:** Produce a compact, detailed handoff for manual use with free Claude.
+**Historical goal:** Render the Phase 11 artifact into Markdown for manual use with Claude. The default `/claude-handoff` routes now perform direct Phase 10 analysis from Phase 9.1 and include selected images. Historical implementation details and artifacts are retained.
 
 ### 12.1 Handoff structure
 
@@ -437,14 +495,15 @@ Do not begin the next phase until the current phase's acceptance checklist has b
 | 8 | OCR Processing | Completed |
 | 9 | Evidence Alignment & Chunking | Completed |
 | 9.1 | AI Evidence Optimization | Completed |
-| 10 | OpenAI Multimodal Chunk-Level Analysis | **10.1–10.7 Complete (backend API integration)** |
-| 11 | Lecture-Level Context Synthesis | Completed |
-| 12 | Claude Context & Prompt Generation | Completed |
+| 10 | Direct Phase 9.1 lecture analysis and Claude handoff | **Implemented (default)** |
+| 10 legacy | Chunk-level analysis pipeline | Retained; bypassed by default |
+| 11 | Lecture-Level Context Synthesis | Deprecated/bypassed by default; retained |
+| 12 | Claude Context & Prompt Generation | Deprecated/bypassed by default; retained |
 | 13 | Manual Claude + Excalidraw Notes Generation | Pending |
 | 14 | Final Notes & Artifact Management | Pending |
 
 ## Recommended workflow for every phase
-1. Refer to the PRD and System Design documents inside `/docs`.
+1. Refer to the PRD and implementation roadmap inside `/docs`; the System Design document is out of scope for this workflow.
 2. Implement only the current phase.
 3. Avoid unnecessary refactoring of completed phases.
 4. Keep frontend and backend separated.

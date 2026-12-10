@@ -75,7 +75,7 @@ class Phase10InputValidator:
             try:
                 frame_id = str(raw_entry["frame_id"])
                 timestamp = str(raw_entry["timestamp"])
-                relative_path = str(raw_entry["relative_path"])
+                manifest_relative_path = str(raw_entry["relative_path"])
                 available = bool(raw_entry["available"])
             except (KeyError, TypeError, ValueError):
                 raise EvidenceAlignmentError(
@@ -89,16 +89,16 @@ class Phase10InputValidator:
 
             safe_path, resolved_available = self._validate_image_reference(
                 directory,
-                relative_path,
+                manifest_relative_path,
                 available,
             )
-            if relative_path and safe_path is None:
+            if manifest_relative_path and safe_path is None:
                 warnings.append(f"Unsafe image reference for frame '{frame_id}' was excluded.")
 
             entry = Phase10ImageManifestEntry(
                 frame_id=frame_id,
                 timestamp=timestamp,
-                relative_path=safe_path or relative_path,
+                relative_path=safe_path or manifest_relative_path,
                 available=resolved_available,
             )
             manifest_entries.append(entry)
@@ -131,6 +131,14 @@ class Phase10InputValidator:
             start_timestamp, end_timestamp = self._parse_time_range(time_range)
             if end_timestamp < start_timestamp:
                 raise EvidenceAlignmentError(f"Chunk '{chunk_id}' ends before it starts.")
+            if validated_chunks:
+                previous_start = self._parse_timestamp(
+                    validated_chunks[-1].time_range.split(" - ", 1)[0]
+                )
+                if start_timestamp < previous_start:
+                    warnings.append(
+                        "Phase 9.1 chunk order was non-chronological and was normalized."
+                    )
 
             raw_transcript = raw_chunk.get("transcript", [])
             if not isinstance(raw_transcript, list):
@@ -158,6 +166,14 @@ class Phase10InputValidator:
                 if end_seconds < start_seconds:
                     raise EvidenceAlignmentError(
                         f"Transcript segment ends before it starts in chunk '{chunk_id}'."
+                    )
+                if end_seconds < start_timestamp or start_seconds > end_timestamp:
+                    raise EvidenceAlignmentError(
+                        f"Transcript segment in chunk '{chunk_id}' falls outside its time range."
+                    )
+                if start_seconds < start_timestamp or end_seconds > end_timestamp:
+                    warnings.append(
+                        f"Transcript segment crosses a chunk boundary in '{chunk_id}'."
                     )
                 if start_seconds < previous_start:
                     warnings.append(
@@ -211,21 +227,33 @@ class Phase10InputValidator:
                     )
 
                 available = bool(raw_image.get("available", False))
-                relative_path = raw_image.get("relative_path")
-                if relative_path is not None:
-                    relative_path = str(relative_path)
+                visual_relative_path = raw_image.get("relative_path")
+                if visual_relative_path is not None:
+                    visual_relative_path = str(visual_relative_path)
 
                 if frame_id in manifest_by_frame:
                     manifest_entry = manifest_by_frame[frame_id]
+                    if self._parse_timestamp(manifest_entry.timestamp) != frame_timestamp:
+                        raise EvidenceAlignmentError(
+                            f"Frame '{frame_id}' timestamp does not match the image manifest."
+                        )
+                    if (
+                        visual_relative_path
+                        and visual_relative_path.replace("\\", "/")
+                        != manifest_entry.relative_path.replace("\\", "/")
+                    ):
+                        raise EvidenceAlignmentError(
+                            f"Frame '{frame_id}' image reference does not match the image manifest."
+                        )
                     available = manifest_entry.available
-                    relative_path = manifest_entry.relative_path
-                elif relative_path:
+                    visual_relative_path = manifest_entry.relative_path
+                elif visual_relative_path:
                     safe_path, resolved_available = self._validate_image_reference(
                         directory,
-                        relative_path,
+                        visual_relative_path,
                         available,
                     )
-                    relative_path = safe_path
+                    visual_relative_path = safe_path
                     available = resolved_available
 
                 if not available:
@@ -237,7 +265,7 @@ class Phase10InputValidator:
                     ocr_text=ocr_text,
                     image=Phase10ImageReference(
                         available=available,
-                        relative_path=relative_path,
+                        relative_path=visual_relative_path,
                     ),
                 ))
                 total_frames += 1

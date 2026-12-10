@@ -108,6 +108,38 @@ async def test_invalid_time_range_is_fatal(contract_environment: tuple[Path, obj
 
 
 @pytest.mark.asyncio
+async def test_transcript_must_overlap_its_chunk_time_range(
+    contract_environment: tuple[Path, object],
+) -> None:
+    directory, settings = contract_environment
+    write_valid_contract(directory)
+    chunk_path = directory / "ai_input" / "ai_input_chunks.json"
+    payload = json.loads(chunk_path.read_text(encoding="utf-8"))
+    payload["chunks"][0]["time_range"] = "00:10:00 - 00:15:00"
+    chunk_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(EvidenceAlignmentError, match="falls outside"):
+        await Phase10InputValidator(settings).validate(VIDEO_ID)
+
+
+@pytest.mark.asyncio
+async def test_visual_image_reference_must_match_manifest(
+    contract_environment: tuple[Path, object],
+) -> None:
+    directory, settings = contract_environment
+    write_valid_contract(directory)
+    chunk_path = directory / "ai_input" / "ai_input_chunks.json"
+    payload = json.loads(chunk_path.read_text(encoding="utf-8"))
+    payload["chunks"][0]["visual_evidence"][0]["image"]["relative_path"] = (
+        "frames/other.jpg"
+    )
+    chunk_path.write_text(json.dumps(payload), encoding="utf-8")
+
+    with pytest.raises(EvidenceAlignmentError, match="does not match the image manifest"):
+        await Phase10InputValidator(settings).validate(VIDEO_ID)
+
+
+@pytest.mark.asyncio
 async def test_malformed_manifest_is_fatal(contract_environment: tuple[Path, object]) -> None:
     directory, settings = contract_environment
     write_valid_contract(directory)

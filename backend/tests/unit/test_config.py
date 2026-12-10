@@ -78,6 +78,7 @@ def test_openai_settings_override_from_env(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setenv("OPENAI_MAX_RETRIES", "3")
     monkeypatch.setenv("OPENAI_IMAGE_BATCH_SIZE", "6")
     monkeypatch.setenv("OPENAI_IMAGE_DETAIL", "low")
+    monkeypatch.setenv("OPENAI_LECTURE_INPUT_TOKEN_BUDGET", "48000")
     monkeypatch.setenv("OPENAI_SYNTHESIS_INPUT_TOKEN_BUDGET", "18000")
 
     from app.core.config import get_settings
@@ -90,6 +91,7 @@ def test_openai_settings_override_from_env(monkeypatch: pytest.MonkeyPatch) -> N
     assert settings.openai_max_retries == 3
     assert settings.openai_image_batch_size == 6
     assert settings.openai_image_detail == "low"
+    assert settings.openai_lecture_input_token_budget == 48000
     assert settings.openai_synthesis_input_token_budget == 18000
 
 

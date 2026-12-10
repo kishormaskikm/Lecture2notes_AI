@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import mimetypes
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -17,10 +18,21 @@ from app.schemas.openai_phase10 import (
     Phase10InputChunk,
     Phase10InputValidation,
     Phase10PreparedRequest,
+    Phase10ResolvedImage,
     Phase10RequestMetadata,
     Phase10RequestPreview,
     Phase10ResolvedImageManifest,
+    Phase10TranscriptSegment,
 )
+
+
+@dataclass(frozen=True)
+class PreparedLectureInput:
+    """One chronological full-lecture request and its resolved image set."""
+
+    evidence_text: str
+    input_items: list[dict[str, Any]]
+    resolved_images: list[Phase10ResolvedImage]
 
 
 class OpenAIMultimodalRequestBuilder:
@@ -28,6 +40,147 @@ class OpenAIMultimodalRequestBuilder:
 
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
+
+    def build_lecture(
+        self,
+        validated_input: Phase10InputValidation,
+        resolved_images: Phase10ResolvedImageManifest,
+        include_image_payloads: bool = True,
+    ) -> PreparedLectureInput:
+        """Build one chronological request, deduplicating overlapping evidence."""
+        if validated_input.video_id != resolved_images.video_id:
+            raise ValueError("Validated input and resolved images refer to different videos.")
+
+        transcript_records: dict[tuple[str, str, str], set[str]] = {}
+        visual_records: dict[str, dict[str, Any]] = {}
+        chunk_ranges: list[tuple[float, str, str]] = []
+        for chunk in validated_input.chunks:
+            range_start = chunk.time_range.split(" - ", 1)[0]
+            chunk_ranges.append((
+                self._parse_timestamp(range_start),
+                chunk.chunk_id,
+                chunk.time_range,
+            ))
+            for segment in chunk.transcript:
+                key = (segment.start, segment.end, segment.text)
+                transcript_records.setdefault(key, set()).add(chunk.chunk_id)
+            for visual in chunk.visual_evidence:
+                record = visual_records.setdefault(
+                    visual.frame_id,
+                    {
+                        "timestamp": visual.timestamp,
+                        "ocr_texts": [],
+                        "chunk_ids": set(),
+                    },
+                )
+                if self._parse_timestamp(record["timestamp"]) != self._parse_timestamp(
+                    visual.timestamp
+                ):
+                    raise ValueError(
+                        f"Frame '{visual.frame_id}' has conflicting source timestamps."
+                    )
+                if visual.ocr_text and visual.ocr_text not in record["ocr_texts"]:
+                    record["ocr_texts"].append(visual.ocr_text)
+                record["chunk_ids"].add(chunk.chunk_id)
+
+        resolved_by_frame: dict[str, Phase10ResolvedImage] = {}
+        for resolved_chunk in resolved_images.chunks:
+            for image in resolved_chunk.images:
+                if image.validation_status != "resolved" or not image.resolved_local_path:
+                    continue
+                previous = resolved_by_frame.get(image.frame_id)
+                if previous is not None and (
+                    previous.resolved_local_path != image.resolved_local_path
+                    or previous.frame_timestamp != image.frame_timestamp
+                ):
+                    raise ValueError(
+                        f"Frame '{image.frame_id}' has conflicting resolved image data."
+                    )
+                resolved_by_frame[image.frame_id] = image
+
+        timeline: list[tuple[float, int, str, Any]] = []
+        for (start, end, text), source_chunk_ids in transcript_records.items():
+            timeline.append((
+                self._parse_timestamp(start),
+                0,
+                f"[{start} - {end}] ({', '.join(sorted(source_chunk_ids))}) {text}",
+                None,
+            ))
+        for frame_id, record in visual_records.items():
+            timestamp = record["timestamp"]
+            chunk_ids = sorted(record["chunk_ids"])
+            resolved_image = resolved_by_frame.get(frame_id)
+            ocr_text = " | ".join(record["ocr_texts"]) or "No OCR text available."
+            image_state = (
+                "selected image attached"
+                if resolved_image is not None
+                else "selected image unavailable and not attached"
+            )
+            frame_text = (
+                f"[{timestamp}] Frame {frame_id} ({', '.join(chunk_ids)}); "
+                f"{image_state}. OCR: {ocr_text}"
+            )
+            timeline.append((
+                self._parse_timestamp(timestamp),
+                1,
+                frame_text,
+                resolved_image,
+            ))
+
+        sections = [
+            f"Complete lecture evidence for video {validated_input.video_id}.",
+            "Chunk boundaries:",
+        ]
+        sections.extend(
+            f"- {chunk_id}: {time_range}"
+            for _, chunk_id, time_range in sorted(chunk_ranges)
+        )
+        sections.append("Chronological evidence timeline:")
+        content: list[dict[str, Any]] = []
+        for _, _, text, image in sorted(
+            timeline,
+            key=lambda item: (item[0], item[1], item[2]),
+        ):
+            sections.append(text)
+            content.append({"type": "input_text", "text": text})
+            if image is not None and include_image_payloads:
+                content.append({
+                    "type": "input_image",
+                    "detail": self._settings.openai_image_detail,
+                    "image_url": self._encode_image_data_url(
+                        image.resolved_local_path or ""
+                    ),
+                })
+
+        evidence_text = "\n".join(sections)
+        input_items: list[dict[str, Any]] = [
+            {
+                "role": "developer",
+                "content": (
+                    "Analyze the complete lecture as one input. Preserve the "
+                    "chronological sequence of the evidence timeline below."
+                ),
+            },
+            {
+                "role": "user",
+                "content": [
+                    {"type": "input_text", "text": "\n".join(sections[:len(chunk_ranges) + 3])},
+                    *content,
+                ],
+            },
+        ]
+        unique_images = sorted(
+            resolved_by_frame.values(),
+            key=lambda image: (
+                self._parse_timestamp(image.frame_timestamp),
+                image.frame_id,
+            ),
+        )
+        return PreparedLectureInput(
+            evidence_text=evidence_text,
+            input_items=input_items,
+            resolved_images=unique_images,
+        )
 
     def build_all(
         self,
@@ -144,6 +297,8 @@ class OpenAIMultimodalRequestBuilder:
             ]
 
             for image in image_batch:
+                if not image.resolved_local_path:
+                    raise FileNotFoundError("Resolved image has no local file reference.")
                 base64_data = self._encode_image_data_url(image.resolved_local_path)
                 content.append({
                     "type": "input_image",
@@ -225,20 +380,22 @@ class OpenAIMultimodalRequestBuilder:
     def _associate_transcript(
         self,
         chunk: Phase10InputChunk,
-        image_batch: list,
-    ):
+        image_batch: list[Phase10ResolvedImage],
+    ) -> list[Phase10TranscriptSegment]:
         if not chunk.transcript:
             return []
 
         if not image_batch:
             return list(chunk.transcript)
 
-        selected_ids: set[str] = set()
-        selected = []
+        selected_ids: set[tuple[str, str, str]] = set()
+        selected: list[Phase10TranscriptSegment] = []
 
         for image in image_batch:
+            if not image.resolved_local_path:
+                continue
             timestamp = self._parse_timestamp(image.frame_timestamp)
-            containing = None
+            containing: Phase10TranscriptSegment | None = None
             for segment in chunk.transcript:
                 start = self._parse_timestamp(segment.start)
                 end = self._parse_timestamp(segment.end)
@@ -270,7 +427,7 @@ class OpenAIMultimodalRequestBuilder:
     def _batch_transcript_range(
         self,
         chunk: Phase10InputChunk,
-        segments,
+        segments: list[Phase10TranscriptSegment],
     ) -> str:
         if segments:
             start = min(segment.start for segment in segments)

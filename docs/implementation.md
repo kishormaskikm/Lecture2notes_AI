@@ -1,5 +1,108 @@
 # Lecture2Notes AI Implementation Record
 
+## Default workflow — Optimized Simplified Phase 10
+
+Status: Implemented; one-request architecture retained
+
+The handoff reads Phase 9.1 directly. One OpenAI Responses API request analyzes
+the complete lecture transcript, consolidated OCR, chunk boundaries, frame
+metadata, and actual selected image bytes. Deterministic validation and rendering
+then produce a compact, classified, text-only Claude handoff:
+
+```text
+Phase 9.1 evidence + actual selected images
+    → one OpenAI multimodal lecture-analysis request
+    → evidence classification + structured visual descriptions
+    → deduplication and compact Markdown rendering
+    → lecture_context.md + claude_prompt.md + handoff_status.json
+    → manual Claude Web + Excalidraw
+```
+
+- Reuses `Phase10InputValidator`, `Phase10ImageResolver`,
+  `OpenAIMultimodalRequestBuilder`, `OpenAIService`, the configured API key,
+  model and image-detail settings, and strict JSON schema normalization. No
+  second image-analysis or compression request is made.
+- The single request contains the complete timestamped transcript, consolidated
+  OCR, chronological chunk ranges, frame IDs/timestamps and actual selected
+  image content. The original video and local paths are never sent. Preflight
+  reports transcript/OCR character counts, selected/resolved image counts, the
+  estimated OpenAI input size and its configured budget without calling OpenAI.
+- Each topic and concept is classified as `explained`, `mentioned` or
+  `supplementary`. Mentioned content stays brief; unsupported details are
+  removed with a status/context note. Supplementary explanations are explicitly
+  labeled and kept minimal. Visual descriptions preserve visible content,
+  layout, relationships, uncertainty, source frames and exact Phase 9.1
+  timestamps. Duplicate descriptions and repeated text are consolidated while
+  unique visual details and source references are retained.
+- Context length targets 2,000–3,500 words when evidence supports it. This is a
+  measured target, not a limit: short lectures may be shorter, long lectures may
+  be longer, and content is never silently truncated or padded.
+- `OPENAI_LECTURE_INPUT_TOKEN_BUDGET` defaults to `64000`. The estimate includes
+  prompt/schema text and an image-detail estimate plus a 10% margin; it is an
+  application safety estimate, not the provider tokenizer or exact model
+  context limit. Over-budget requests fail before the API call without dropping
+  or splitting evidence.
+- The default Claude handoff is text-only. Selected images are analyzed by
+  OpenAI but are not copied into `claude_handoff/`; original Phase 9.1 image
+  files remain untouched. The context contains their textual descriptions and
+  frame/timestamp references. Claude's short prompt uses these descriptions
+  and asks for grounded study notes and relevant editable Excalidraw diagrams.
+- `handoff_status.json` retains prior status/usage fields and adds actual OpenAI
+  token usage, context word/character counts, an explicitly approximate Claude
+  text-token estimate (`ceil(characters / 4)`), visual counts, evidence-class
+  counts and optimization flags. OpenAI usage is never inferred from Claude
+  text size. Status `10.0-simplified` remains readable during migration.
+- Outputs are staged and validated before atomic replacement. A failed
+  generation preserves the previous valid handoff. A legacy Phase 12 handoff
+  remains archived under `claude_handoff_legacy_phase12_<id>/` when replaced.
+- Regeneration consumes current Phase 9.1 evidence only and does not rerun
+  Phases 1–9.1. Normal tests mock OpenAI.
+
+### API
+
+All routes are under `/api/v1/jobs/{video_id}/claude-handoff`:
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/preflight` | Validate Phase 9.1, image references, request size, and text/image counts; no OpenAI call. |
+| `POST` | `/generate` | Make one full-lecture OpenAI request and generate the text-only handoff. |
+| `GET` | `/status` | Retrieve generation, usage, context, visual, evidence, and optimization metrics. |
+| `GET` | `/context` | Retrieve `lecture_context.md` as `text/markdown`. |
+| `GET` | `/prompt` | Retrieve `claude_prompt.md` as `text/markdown`. |
+| `POST` | `/regenerate` | Regenerate directly from current Phase 9.1 evidence. |
+
+`POST /generate` is synchronous and returns the completed status. A valid
+existing handoff must be replaced with `/regenerate`. The routes return no API
+key, local filesystem path, or image payload.
+
+### Output
+
+```text
+uploads/<video-id>/
+└── claude_handoff/
+    ├── lecture_context.md
+    ├── claude_prompt.md
+    ├── handoff_status.json
+```
+
+The Markdown contains textual visual understanding with source frame IDs and
+timestamps. The default output has no `images/` directory; original selected
+images remain in Phase 9.1 storage.
+
+### Manual test steps
+
+1. Start the backend and open Swagger at `/docs`.
+2. Call `GET /api/v1/jobs/{video_id}/claude-handoff/preflight`; confirm Phase 9.1
+   evidence is complete, all selected images resolve, and estimated OpenAI input
+   tokens are within budget. This call does not contact OpenAI.
+3. Call `POST /api/v1/jobs/{video_id}/claude-handoff/generate` once. For an
+   existing valid handoff, use `POST .../regenerate`.
+4. Review `/status`, `/context`, and `/prompt`. Confirm context classifications,
+   visual descriptions and references; confirm `images_attached_to_claude` is
+   zero and no `images/` directory is produced.
+5. Upload `lecture_context.md` and `claude_prompt.md` manually to Claude. The
+   original selected images are not part of this default text-only handoff.
+
 ## Phase 9.1 — AI Evidence Optimization
 
 Status: Completed
@@ -80,9 +183,9 @@ Status: Completed
 - Supports whole-video and single-chunk resolution while preserving frame/timestamp/chunk associations.
 - Does not modify Phase 9.1 artifacts or frame images and does not make OpenAI calls.
 
-## Phase 10.5 — Chunk Analysis
+## Historical Phase 10.5 — Chunk Analysis
 
-Status: Completed
+Status: Retained for history; bypassed by the simplified default workflow
 
 - Executes prepared multimodal batches independently through the Responses API.
 - Requests structured JSON and validates the versioned `10.5` chunk schema.
@@ -90,18 +193,18 @@ Status: Completed
 - Persists successful batch and merged chunk artifacts.
 - Rejects malformed analysis and frame references outside chunk evidence.
 
-## Phase 10.6 — Persistence and Resumability
+## Historical Phase 10.6 — Persistence and Resumability
 
-Status: Completed
+Status: Retained for history; bypassed by the simplified default workflow
 
 - Persists batch, chunk, status and manifest artifacts atomically.
 - Skips completed chunks and batches on reruns.
 - Tracks pending, processing, completed, partially completed and failed states.
 - Records persisted usage metadata without claiming exact cost.
 
-## Phase 10.7 — Backend API Integration
+## Historical Phase 10.7 — Backend API Integration
 
-Status: Completed
+Status: Retained for history; its chunk-analysis routes are not used by the simplified handoff
 
 - Exposes preflight, start, status, chunk status, retry, resume, usage and chunk retrieval APIs.
 - Reuses `Phase10InputValidator`, `Phase10ImageResolver`,
@@ -111,9 +214,9 @@ Status: Completed
 - Returns no API keys, private filesystem paths or image base64 payloads.
 - API tests mock OpenAI execution and consume no API credits.
 
-## Phase 11 — Lecture-Level Synthesis
+## Historical Phase 11 — Lecture-Level Synthesis
 
-Status: Completed
+Status: Deprecated/bypassed for the default workflow; implementation and artifacts retained
 
 ### Input validation and synthesis
 
@@ -154,9 +257,9 @@ Errors use the shared `{"error":{"type":"…","message":"…"}}` envelope: `404`
 
 Phase 11 tests cover preflight, missing/invalid evidence, partial synthesis, overlap consolidation, unique-detail retention, hierarchical synthesis, source immutability, regeneration failure, restart recovery, API status/retrieval, concurrency, and sanitized errors. The test suite does not consume live OpenAI credits.
 
-## Phase 12 — Two-File Claude Handoff
+## Historical Phase 12 — Two-File Claude Handoff
 
-Status: Completed
+Status: Deprecated/bypassed for the default workflow; implementation and artifacts retained
 
 - Validates and loads the persisted `phase11_synthesis/lecture_synthesis.json` through the Phase 11 artifact loader. Missing or invalid synthesis returns a clear error directing the user to complete Phase 11.
 - Deterministically renders the synthesis into exactly two primary Markdown files under `uploads/<video-id>/claude_handoff/`:

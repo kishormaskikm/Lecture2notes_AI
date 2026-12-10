@@ -3,11 +3,22 @@
 
 **Status:** Proposed  
 **Prerequisite:** Phases 1–9.1 completed  
-**Architecture:** OpenAI multimodal lecture analysis → lecture synthesis → two-file Claude handoff → manual Excalidraw workflow.
+**Current default architecture:** Phase 9.1 → one OpenAI multimodal lecture-analysis request → deterministic context optimization → text-only Claude handoff → manual Excalidraw workflow.
+
+> **Implemented optimization:** The detailed chunk-analysis/synthesis proposal
+> below is historical and is not the active default. Simplified Phase 10 reads
+> Phase 9.1 directly, sends the complete transcript/OCR and actual selected
+> images in one OpenAI request, classifies topics as explained/mentioned/
+> supplementary, converts useful visuals to structured text, then deterministically
+> deduplicates and renders `lecture_context.md`, `claude_prompt.md`, and internal
+> `handoff_status.json`. The Claude handoff is text-only; selected source images
+> remain in Phase 9.1 storage. There is no second LLM compression call, chunk
+> analysis requirement, Phase 11 synthesis dependency, Claude API, or frontend
+> change in this default path.
 
 ## 1. Purpose
 
-This document defines the revised requirements from Phase 10 onward. The application will use OpenAI to understand technical lecture evidence, including timestamped transcripts, OCR and actual selected frame images. It will then generate a compact handoff package for the user to provide manually to Claude with the Excalidraw connector enabled.
+This document records the revised requirements from Phase 10 onward. The current default uses one OpenAI request to understand complete timestamped transcript/OCR evidence and actual selected frame images, then creates a compact, evidence-classified text handoff for manual use with Claude and the Excalidraw connector.
 
 Claude remains outside the application backend. No Claude/Anthropic API integration is required.
 
@@ -17,8 +28,10 @@ Claude remains outside the application backend. No Claude/Anthropic API integrat
 - Relate spoken explanations to the visuals shown at corresponding timestamps.
 - Preserve traceability to transcript timestamps, chunk IDs and frame IDs.
 - Generate exactly two primary Claude handoff files: `lecture_context.md` and `claude_prompt.md`.
-- Keep intermediate analysis artifacts internally for resumability and debugging.
-- Keep model, image detail, batch size and handoff-size settings configurable.
+- Distinguish explained, mentioned and minimal AI-generated supplementary topics.
+- Convert useful visual evidence into concise text and consolidate redundant descriptions.
+- Keep Claude handoff text-only; do not copy source images into its output directory.
+- Keep the OpenAI model, image detail and request budget configurable.
 - Preserve the local-first workflow; send only selected evidence to OpenAI.
 
 ## 3. Non-goals
@@ -34,7 +47,7 @@ Claude remains outside the application backend. No Claude/Anthropic API integrat
 
 Phases 1–9.1 are considered completed and must remain operational. Inspect the actual code and artifact schemas before implementation; do not assume example field names or paths.
 
-Phase 10 consumes Phase 9.1 artifacts:
+The active Phase 10 consumes Phase 9.1 artifacts:
 - Timestamped transcript segments.
 - Consolidated OCR text.
 - Frame IDs and timestamps.
@@ -43,19 +56,23 @@ Phase 10 consumes Phase 9.1 artifacts:
 
 Original Phase 9 artifacts and Phase 9.1 outputs must not be overwritten or modified.
 
-## 5. User workflow
+## 5. Active user workflow
 
 1. Process a local lecture through Phase 9.1.
-2. Start OpenAI chunk analysis.
-3. Monitor progress and resume/retry failed chunks.
-4. Run lecture-level synthesis.
-5. Generate the two-file Claude handoff.
-6. Manually upload `lecture_context.md` and provide `claude_prompt.md` to Claude.
-7. Enable the Excalidraw connector, if available in the user's Claude environment.
-8. Review the resulting notes and editable diagrams.
-9. Optionally organize final notes/diagram files in the application.
+2. Call Phase 10 preflight to validate the evidence and one-request input budget; preflight makes no OpenAI request.
+3. Generate or regenerate the handoff with one complete OpenAI multimodal request.
+4. Review `lecture_context.md`, `claude_prompt.md` and the persisted status metrics.
+5. Manually provide the two Markdown files to Claude and enable the Excalidraw connector if available.
+6. Review the technical notes and editable diagrams; optionally organize final user-managed artifacts.
 
-## 6. Functional requirements
+## 6. Historical multi-stage proposal
+
+The requirements below document the original multi-stage plan. They are retained
+for project history but are not the current default implementation. The active
+optimized Phase 10 behavior is summarized at the top of this document and in the
+implementation record.
+
+### Historical functional requirements
 
 ### Phase 10 — OpenAI Multimodal Chunk Analysis
 
