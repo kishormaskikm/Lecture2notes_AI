@@ -50,6 +50,27 @@
   --ring: oklch(0.708 0 0);
 }
 
+.dark {
+  --background: oklch(0.145 0.014 260);
+  --foreground: oklch(0.945 0.008 260);
+  --card: oklch(0.185 0.015 260);
+  --card-foreground: oklch(0.945 0.008 260);
+  --popover: oklch(0.185 0.015 260);
+  --popover-foreground: oklch(0.945 0.008 260);
+  --primary: oklch(0.705 0.14 250);
+  --primary-foreground: oklch(0.145 0.014 260);
+  --secondary: oklch(0.24 0.016 260);
+  --secondary-foreground: oklch(0.945 0.008 260);
+  --muted: oklch(0.23 0.015 260);
+  --muted-foreground: oklch(0.68 0.015 260);
+  --accent: oklch(0.25 0.018 260);
+  --accent-foreground: oklch(0.945 0.008 260);
+  --destructive: oklch(0.66 0.21 25);
+  --border: oklch(0.285 0.016 260);
+  --input: oklch(0.285 0.016 260);
+  --ring: oklch(0.62 0.12 250);
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

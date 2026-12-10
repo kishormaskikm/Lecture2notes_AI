@@ -107,3 +107,108 @@ def test_adapter_detects_cpu_without_cuda(monkeypatch: pytest.MonkeyPatch) -> No
     adapter = FasterWhisperAdapter("small", "auto", "auto", "int8")
     assert adapter.resolve_device() == "cpu"
     assert adapter.resolve_compute_type("cpu") == "int8"
+
+
+def test_adapter_uses_single_item_batched_inference(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = {}
+
+    class FakeModel:
+        def __init__(self, model_name: str, device: str, compute_type: str) -> None:
+            calls["model"] = (model_name, device, compute_type)
+            self.feature_extractor = SimpleNamespace(
+                chunk_length=30,
+                sampling_rate=16000,
+            )
+
+    class FakePipeline:
+        def __init__(self, model: FakeModel) -> None:
+            calls["pipeline_model"] = model
+
+        def transcribe(self, audio: object, **options: object):
+            calls["transcribe"] = (audio, options)
+            return iter(()), SimpleNamespace(language="en")
+
+    monkeypatch.setattr(
+        "app.integrations.transcription.whisper.importlib.import_module",
+        lambda name: SimpleNamespace(
+            WhisperModel=FakeModel,
+            BatchedInferencePipeline=FakePipeline,
+        ),
+    )
+    adapter = FasterWhisperAdapter("small", "cpu", "int8", "int8")
+
+    segments, info, device, compute_type = adapter.transcribe(
+        "lecture.wav",
+        language="en",
+        beam_size=5,
+        vad_filter=True,
+    )
+
+    assert calls["model"] == ("small", "cpu", "int8")
+    assert calls["transcribe"] == (
+        "lecture.wav",
+        {
+            "language": "en",
+            "beam_size": 5,
+            "vad_filter": True,
+            "batch_size": 1,
+            "chunk_length": 30,
+            "without_timestamps": False,
+        },
+    )
+    assert list(segments) == []
+    assert info.language == "en"
+    assert device == "cpu"
+    assert compute_type == "int8"
+
+
+def test_adapter_splits_audio_into_chunks_when_vad_is_disabled(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = {}
+
+    class FakeAudio:
+        def __len__(self) -> int:
+            return 31 * 16000
+
+    class FakeModel:
+        def __init__(self, model_name: str, device: str, compute_type: str) -> None:
+            self.feature_extractor = SimpleNamespace(
+                chunk_length=30,
+                sampling_rate=16000,
+            )
+
+    class FakePipeline:
+        def __init__(self, model: FakeModel) -> None:
+            pass
+
+        def transcribe(self, audio: object, **options: object):
+            calls["transcribe"] = (audio, options)
+            return iter(()), SimpleNamespace(language="en")
+
+    fake_audio = FakeAudio()
+    monkeypatch.setattr(
+        "app.integrations.transcription.whisper.importlib.import_module",
+        lambda name: SimpleNamespace(
+            WhisperModel=FakeModel,
+            BatchedInferencePipeline=FakePipeline,
+            decode_audio=lambda audio_path, sampling_rate: fake_audio,
+        ),
+    )
+    adapter = FasterWhisperAdapter("small", "cpu", "int8", "int8")
+
+    adapter.transcribe(
+        "lecture.wav",
+        language="en",
+        beam_size=5,
+        vad_filter=False,
+    )
+
+    audio, options = calls["transcribe"]
+    assert audio is fake_audio
+    assert options["clip_timestamps"] == [
+        {"start": 0.0, "end": 30.0},
+        {"start": 30.0, "end": 31.0},
+    ]

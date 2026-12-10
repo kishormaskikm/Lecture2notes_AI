@@ -1,8 +1,9 @@
-"""Lazy faster-whisper adapter with GPU detection and CPU fallback."""
+"""Lazy, chunked faster-whisper adapter with GPU detection and CPU fallback."""
 
 from __future__ import annotations
 
 import importlib
+from typing import Any
 
 
 class FasterWhisperAdapter:
@@ -36,6 +37,49 @@ class FasterWhisperAdapter:
             return self.requested_compute_type
         return "float16" if device == "cuda" else self.cpu_compute_type
 
+    def _transcribe_with_pipeline(
+        self,
+        faster_whisper: Any,
+        audio_path: str,
+        language: str,
+        beam_size: int,
+        vad_filter: bool,
+        device: str,
+        compute_type: str,
+    ) -> tuple[Any, Any]:
+        model = faster_whisper.WhisperModel(
+            self.model_name,
+            device=device,
+            compute_type=compute_type,
+        )
+        pipeline = faster_whisper.BatchedInferencePipeline(model=model)
+        chunk_length = model.feature_extractor.chunk_length
+        audio: Any = audio_path
+        chunk_options: dict[str, Any] = {}
+
+        if not vad_filter:
+            sampling_rate = model.feature_extractor.sampling_rate
+            audio = faster_whisper.decode_audio(audio_path, sampling_rate=sampling_rate)
+            chunk_samples = int(chunk_length * sampling_rate)
+            chunk_options["clip_timestamps"] = [
+                {
+                    "start": start / sampling_rate,
+                    "end": min(start + chunk_samples, len(audio)) / sampling_rate,
+                }
+                for start in range(0, len(audio), chunk_samples)
+            ]
+
+        return pipeline.transcribe(
+            audio,
+            language=language,
+            beam_size=beam_size,
+            vad_filter=vad_filter,
+            batch_size=1,
+            chunk_length=chunk_length,
+            without_timestamps=False,
+            **chunk_options,
+        )
+
     def transcribe(self, audio_path: str, language: str, beam_size: int, vad_filter: bool):
         try:
             faster_whisper = importlib.import_module("faster_whisper")
@@ -49,31 +93,27 @@ class FasterWhisperAdapter:
         compute_type = self.resolve_compute_type(device)
 
         try:
-            model = faster_whisper.WhisperModel(
-                self.model_name,
-                device=device,
-                compute_type=compute_type,
-            )
-            segments, info = model.transcribe(
+            segments, info = self._transcribe_with_pipeline(
+                faster_whisper,
                 audio_path,
-                language=language,
-                beam_size=beam_size,
-                vad_filter=vad_filter,
+                language,
+                beam_size,
+                vad_filter,
+                device,
+                compute_type,
             )
         except Exception:
             if device == "cuda":
                 device = "cpu"
                 compute_type = self.cpu_compute_type
-                model = faster_whisper.WhisperModel(
-                    self.model_name,
-                    device=device,
-                    compute_type=compute_type,
-                )
-                segments, info = model.transcribe(
+                segments, info = self._transcribe_with_pipeline(
+                    faster_whisper,
                     audio_path,
-                    language=language,
-                    beam_size=beam_size,
-                    vad_filter=vad_filter,
+                    language,
+                    beam_size,
+                    vad_filter,
+                    device,
+                    compute_type,
                 )
             else:
                 raise
