@@ -1,1 +1,0 @@
-// Artifact API adapter placeholder.

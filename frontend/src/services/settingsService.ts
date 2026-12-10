@@ -1,1 +1,0 @@
-// Settings API adapter placeholder.

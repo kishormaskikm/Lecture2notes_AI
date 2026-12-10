@@ -1,0 +1,2 @@
+// Lecture service placeholder.
+export {};

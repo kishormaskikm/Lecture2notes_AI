@@ -1,1 +1,3 @@
-// Generated artifacts and timestamp navigation page placeholder.
+export function ResultsPage() {
+  return null;
+}
