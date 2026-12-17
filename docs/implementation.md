@@ -37,7 +37,7 @@ Phase 9.1 evidence + actual selected images
 - Context length targets 2,000–3,500 words when evidence supports it. This is a
   measured target, not a limit: short lectures may be shorter, long lectures may
   be longer, and content is never silently truncated or padded.
-- `OPENAI_LECTURE_INPUT_TOKEN_BUDGET` defaults to `64000`. The estimate includes
+- `OPENAI_LECTURE_INPUT_TOKEN_BUDGET` defaults to `128000`. The estimate includes
   prompt/schema text and an image-detail estimate plus a 10% margin; it is an
   application safety estimate, not the provider tokenizer or exact model
   context limit. Over-budget requests fail before the API call without dropping

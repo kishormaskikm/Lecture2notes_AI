@@ -117,7 +117,7 @@ Phase 9.1 ai_input_chunks.json + image_manifest.json + selected frame files
 - Reuse the Phase 10.1 validator, safe image resolver, chronological multimodal request builder, configured Responses API client and existing model/image-detail settings.
 - Validate the Phase 9.1 preview, chunk JSON, image manifest and actual selected files. Preflight reports transcript/OCR character counts, source/resolved image counts, estimated OpenAI input size and the configured budget without calling OpenAI.
 - Deduplicate overlap transcript segments and frames while preserving chunk IDs/timestamps. The single request contains complete timestamped transcript/OCR and actual selected image bytes; it never sends the original video or local paths.
-- `OPENAI_LECTURE_INPUT_TOKEN_BUDGET` defaults to `64000`. The estimate covers prompt/schema text and image-detail cost with a safety margin; it is not the provider tokenizer or exact model context limit. Over-budget requests fail before OpenAI without truncating, dropping images or splitting the lecture.
+- `OPENAI_LECTURE_INPUT_TOKEN_BUDGET` defaults to `128000`. The estimate covers prompt/schema text and image-detail cost with a safety margin; it is not the provider tokenizer or exact model context limit. Over-budget requests fail before OpenAI without truncating, dropping images or splitting the lecture.
 
 ### Classification and visual understanding
 - Classify every topic and concept as `explained`, `mentioned` or `supplementary`. Transcript and instructor teaching take priority over OCR/slide headings; uncertain evidence is not promoted to an explanation.
